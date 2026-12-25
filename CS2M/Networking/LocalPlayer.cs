@@ -1,10 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Colossal;
 using Colossal.PSI.Common;
 using CS2M.API.Commands;
 using CS2M.API.Networking;
+using CS2M.BaseGame;
 using CS2M.Commands;
 using CS2M.Commands.ApiServer;
 using CS2M.Commands.Data.Internal;
@@ -24,6 +26,11 @@ namespace CS2M.Networking
         private NetworkManager _networkManager;
         private UISystem _uiSystem;
 
+        // Joiner: gets back into the session after the connection was lost
+        private readonly ReconnectPlan _reconnect = new();
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private ConnectionConfig _connectionConfig;
+
         public LocalPlayer()
         {
             PlayerStatusChangedEvent += PlayerStatusChanged;
@@ -38,13 +45,23 @@ namespace CS2M.Networking
                 return false;
             }
 
+            _reconnect.Forget();
+            return StartConnecting(connectionConfig);
+        }
+
+        private bool StartConnecting(ConnectionConfig connectionConfig)
+        {
+            // Whatever a previous connection left waiting is already in the city we're about to download
+            InboundQueues.ClearAll();
+
+            _connectionConfig = connectionConfig;
             _networkManager = new NetworkManager();
 
             _networkManager.NatHolePunchSuccessfulEvent += NatConnect;
             _networkManager.NatHolePunchFailedEvent += DirectConnect;
             _networkManager.ClientConnectSuccessfulEvent += ConnectionEstablished;
             _networkManager.ClientConnectFailedEvent += ConnectionFailed;
-            _networkManager.ClientDisconnectEvent += Inactive;
+            _networkManager.ClientDisconnectEvent += Disconnected;
             _networkManager.ClientSetupFailedEvent += SetupFailed;
 
             if (!_networkManager.InitConnect(connectionConfig))
@@ -73,8 +90,7 @@ namespace CS2M.Networking
 
             if (!_networkManager.Connect())
             {
-                _uiSystem.SetJoinErrors("CS2M.UI.JoinError.FailedToConnect");
-                Inactive();
+                ConnectionFailed();
                 return false;
             }
 
@@ -92,8 +108,7 @@ namespace CS2M.Networking
 
             if (!_networkManager.Connect())
             {
-                _uiSystem.SetJoinErrors("CS2M.UI.JoinError.FailedToConnect");
-                Inactive();
+                ConnectionFailed();
                 return false;
             }
 
@@ -105,6 +120,8 @@ namespace CS2M.Networking
         {
             _uiSystem.SetJoinErrors("CS2M.UI.JoinError.InvalidIP");
             Inactive();
+            // Looking up the host's name also fails while this PC is offline
+            PlanReconnect();
             return true;
         }
 
@@ -112,7 +129,117 @@ namespace CS2M.Networking
         {
             _uiSystem.SetJoinErrors("CS2M.UI.JoinError.FailedToConnect");
             Inactive();
+            PlanReconnect();
             return true;
+        }
+
+        /// <summary>
+        ///     The connection to the host ended.
+        /// </summary>
+        /// <param name="mayReconnect">
+        ///     True when it was lost or the host can't take us right now, false when the host ended it.
+        /// </param>
+        public bool Disconnected(bool mayReconnect)
+        {
+            bool reconnecting = Reconnecting;
+            Inactive();
+            if (mayReconnect)
+            {
+                PlanReconnect();
+            }
+            else if (reconnecting)
+            {
+                GiveUpReconnecting();
+            }
+            else
+            {
+                _reconnect.Forget();
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        ///     Whether the connection was lost and the mod is getting back into the session.
+        /// </summary>
+        public bool Reconnecting => _reconnect.Attempt > 0 && (_reconnect.Waiting ||
+            (PlayerStatus != PlayerStatus.INACTIVE && PlayerStatus != PlayerStatus.PLAYING));
+
+        /// <summary>
+        ///     The current reconnect attempt, from 1.
+        /// </summary>
+        public int ReconnectAttempt => _reconnect.Attempt;
+
+        /// <summary>
+        ///     Plans the next attempt to get back into the session. Does nothing if the player was never in one,
+        ///     so a first join that fails still just shows its error.
+        /// </summary>
+        private void PlanReconnect()
+        {
+            if (_reconnect.Session == null)
+            {
+                return;
+            }
+
+            if (!_reconnect.PlanNext(_clock.Elapsed.TotalSeconds))
+            {
+                GiveUpReconnecting();
+                return;
+            }
+
+            // Only the last attempt's errors are worth showing
+            NetworkInterface.DisconnectNotice = null;
+            _uiSystem.SetJoinErrors();
+            Log.Info($"Connection to the host lost, reconnect attempt {_reconnect.Attempt} of {ReconnectPlan.MaxAttempts} follows");
+        }
+
+        private void GiveUpReconnecting()
+        {
+            if (_reconnect.Session == null)
+            {
+                return;
+            }
+
+            Log.Info("Could not reconnect to the host");
+            _reconnect.Forget();
+            // The host's own reason (kicked, banned) comes first
+            NetworkInterface.DisconnectNotice ??= "CS2M.UI.Reconnect.Failed".Translate();
+        }
+
+        /// <summary>
+        ///     The "Cancel" button while reconnecting.
+        /// </summary>
+        public void CancelReconnect()
+        {
+            if (Reconnecting)
+            {
+                Leave();
+            }
+        }
+
+        /// <summary>
+        ///     The player ends the session, or stops trying to get back into it.
+        /// </summary>
+        public void Leave()
+        {
+            _reconnect.Forget();
+            if (PlayerStatus != PlayerStatus.INACTIVE)
+            {
+                Inactive();
+            }
+        }
+
+        /// <summary>
+        ///     The game is about to load a city or the main menu. Unless it's the host's city, the player has moved
+        ///     on, and reconnecting would pull them out of what they're doing.
+        /// </summary>
+        public void GameLoading()
+        {
+            if (PlayerStatus != PlayerStatus.LOADING_MAP)
+            {
+                CancelReconnect();
+                _reconnect.Forget();
+            }
         }
 
         public bool ConnectionEstablished()
@@ -147,6 +274,17 @@ namespace CS2M.Networking
             }
 
             Inactive();
+
+            // Until the host notices that our old connection is gone, it still holds our name and slot
+            const PreconditionsUtil.Errors temporary =
+                PreconditionsUtil.Errors.USERNAME_NOT_AVAILABLE | PreconditionsUtil.Errors.SERVER_FULL;
+            if (_reconnect.Session != null && (command.Errors & ~temporary) == PreconditionsUtil.Errors.NONE)
+            {
+                PlanReconnect();
+                return;
+            }
+
+            GiveUpReconnecting();
             command.DlcIds ??= new List<int>();
             command.Mods ??= new List<string>();
             var errors = new List<string>();
@@ -281,8 +419,7 @@ namespace CS2M.Networking
                 {
                     Log.Warn($"The host's city is {_expectedWorldBytes} bytes, more than the {MaxWorldBytes} allowed");
                     _packetStream = null;
-                    _uiSystem.SetJoinErrors("CS2M.UI.JoinError.DownloadFailed");
-                    Inactive();
+                    DownloadFailed();
                     return;
                 }
 
@@ -291,8 +428,7 @@ namespace CS2M.Networking
             else if (_packetStream == null)
             {
                 Log.Warn("Received world slice without initialized packet stream");
-                _uiSystem.SetJoinErrors("CS2M.UI.JoinError.DownloadFailed");
-                Inactive();
+                DownloadFailed();
                 return;
             }
 
@@ -301,8 +437,7 @@ namespace CS2M.Networking
             {
                 Log.Warn("Received a world slice that doesn't fit the transfer");
                 _packetStream = null;
-                _uiSystem.SetJoinErrors("CS2M.UI.JoinError.DownloadFailed");
-                Inactive();
+                DownloadFailed();
                 return;
             }
 
@@ -313,6 +448,13 @@ namespace CS2M.Networking
             {
                 LoadingMap();
             }
+        }
+
+        private void DownloadFailed()
+        {
+            _uiSystem.SetJoinErrors("CS2M.UI.JoinError.DownloadFailed");
+            Inactive();
+            GiveUpReconnecting();
         }
 
         public void LoadingMap()
@@ -354,6 +496,7 @@ namespace CS2M.Networking
                 return false;
             }
 
+            _reconnect.Forget();
             _networkManager = new NetworkManager();
 
             bool serverStarted = _networkManager.StartServer(connectionConfig);
@@ -409,6 +552,15 @@ namespace CS2M.Networking
             if (PlayerStatus != PlayerStatus.INACTIVE)
             {
                 _networkManager.ProcessEvents();
+            }
+            // The connection can drop while the host's city is still loading; let that finish first
+            else if (!SaveLoadHelper.IsLoading && _reconnect.TakeDue(_clock.Elapsed.TotalSeconds))
+            {
+                Log.Info($"Reconnecting to the host (attempt {_reconnect.Attempt} of {ReconnectPlan.MaxAttempts})");
+                if (!StartConnecting(_reconnect.Session))
+                {
+                    PlanReconnect();
+                }
             }
         }
 
@@ -479,6 +631,14 @@ namespace CS2M.Networking
         {
             Log.Debug($"LocalPlayer: changed player status from {oldPlayerStatus} to {newPlayerStatus}");
             UpdateRole(newPlayerStatus, PlayerType);
+            if (PlayerType == PlayerType.CLIENT && newPlayerStatus == PlayerStatus.LOADING_MAP)
+            {
+                _reconnect.Joined(_connectionConfig);
+            }
+            else if (PlayerType == PlayerType.CLIENT && newPlayerStatus == PlayerStatus.PLAYING)
+            {
+                _reconnect.Playing(_clock.Elapsed.TotalSeconds);
+            }
         }
 
         public void PlayerTypeChanged(PlayerType oldPlayerType, PlayerType newPlayerType)

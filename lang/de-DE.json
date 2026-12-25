@@ -132,5 +132,8 @@
   "CS2M.UI.Moderation.Ban": "Bannen",
   "CS2M.UI.Moderation.ConfirmBan": "{NAME} bannen?",
   "CS2M.UI.Moderation.Cancel": "Abbrechen",
+  "CS2M.UI.Reconnect.Status": "Verbindung verloren. Neuer Verbindungsversuch ({N})… Änderungen, die du jetzt machst, gehen verloren.",
+  "CS2M.UI.Reconnect.Cancel": "Abbrechen",
+  "CS2M.UI.Reconnect.Failed": "Die Verbindung zum Host ging verloren und konnte nicht wiederhergestellt werden. Diese Stadt ist jetzt deine eigene Kopie.",
   "CS2M.UI.Moderation.OK": "OK"
 }

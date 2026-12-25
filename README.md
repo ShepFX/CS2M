@@ -38,6 +38,10 @@ One player hosts and the others join. The host's game is the authority for the c
 - **Simulation.** What the simulation decides stays with the host: buildings that grow, level up or are
   abandoned, money, taxes, budgets, map tiles and progression (XP, milestones, development tree, loans). Joiners
   copy the host's values.
+- **Reconnecting.** When a joiner loses the connection (a timeout, not a kick or the host stopping), the mod joins
+  again by itself: up to five attempts over about two minutes, with a **Cancel** button. The host's city is
+  downloaded again, so changes made while disconnected are lost. Loading another city or going to the main menu
+  stops it.
 - **Game speed.** Speed changes are shared. Opening a menu or switching away from the game no longer pauses the
   session; the player shows as "in menu" or "away" instead.
 - **In-game HUD.** Shows the players in the session with their cursor colours and what they are doing, the chat,

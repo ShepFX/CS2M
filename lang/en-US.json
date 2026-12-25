@@ -132,5 +132,8 @@
   "CS2M.UI.Moderation.Ban": "Ban",
   "CS2M.UI.Moderation.ConfirmBan": "Ban {NAME}?",
   "CS2M.UI.Moderation.Cancel": "Cancel",
+  "CS2M.UI.Reconnect.Status": "Connection lost. Reconnecting ({N})… Changes you make now will be lost.",
+  "CS2M.UI.Reconnect.Cancel": "Cancel",
+  "CS2M.UI.Reconnect.Failed": "The connection to the host was lost and reconnecting failed. This city is now your own copy.",
   "CS2M.UI.Moderation.OK": "OK"
 }

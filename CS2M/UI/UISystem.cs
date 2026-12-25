@@ -53,6 +53,8 @@ namespace CS2M.UI
         private ValueBinding<bool> _hudCollapsed;
         private ValueBinding<string> _disconnectNotice;
         private ValueBinding<bool> _isHost;
+        // "2/5" while reconnecting (attempt/attempts), else empty
+        private ValueBinding<string> _reconnecting;
 
         // Join menu: this game's mods and versions, to compare with the listed sessions, and the Recent tab
         private ValueBinding<string> _localMods;
@@ -94,6 +96,15 @@ namespace CS2M.UI
             if (isHost != _isHost.value)
             {
                 _isHost.Update(isHost);
+            }
+
+            LocalPlayer localPlayer = NetworkInterface.Instance.LocalPlayer;
+            string reconnecting = localPlayer.Reconnecting
+                ? $"{localPlayer.ReconnectAttempt}/{ReconnectPlan.MaxAttempts}"
+                : "";
+            if (reconnecting != _reconnecting.value)
+            {
+                _reconnecting.Update(reconnecting);
             }
 
             base.OnUpdate();
@@ -203,6 +214,9 @@ namespace CS2M.UI
                 _disconnectNotice.Update("");
             }));
             AddBinding(_disconnectNotice = new ValueBinding<string>(Mod.Name, "DisconnectNotice", ""));
+            AddBinding(_reconnecting = new ValueBinding<string>(Mod.Name, "Reconnecting", ""));
+            AddBinding(new TriggerBinding(Mod.Name, "CancelReconnect",
+                () => NetworkInterface.Instance.LocalPlayer.CancelReconnect()));
             AddBinding(_isHost = new ValueBinding<bool>(Mod.Name, "IsHost", false));
             // Multiplayer HUD hidden/shown, remembered between games
             AddBinding(_hudCollapsed = new ValueBinding<bool>(Mod.Name, "HudCollapsed", settings?.HudCollapsed ?? false));

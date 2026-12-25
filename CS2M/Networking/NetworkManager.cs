@@ -44,6 +44,11 @@ namespace CS2M.Networking
         // Largest unconnected (API server) packet we read
         private const int MaxUnconnectedBytes = 8 * 1024;
 
+        // Refusals that pass by themselves: a joiner that lost its connection tries again after these
+        private const string SessionFull = "The session is full";
+        private const string HostBusy = "The host is busy, try again in a moment";
+        private const string JoinTimedOut = "Joining took too long";
+
         /// <summary>
         ///     Failed join attempts per address, kept between sessions so restarting the server doesn't reset them.
         /// </summary>
@@ -534,6 +539,8 @@ namespace CS2M.Networking
                     return;
                 }
 
+                bool mayReconnect = IsConnectionLoss(disconnectInfo.Reason);
+
                 // A kick or ban carries its reason as a string
                 if (disconnectInfo.Reason == DisconnectReason.RemoteConnectionClose ||
                     disconnectInfo.Reason == DisconnectReason.ConnectionRejected)
@@ -542,8 +549,9 @@ namespace CS2M.Networking
                     {
                         if (disconnectInfo.AdditionalData != null && disconnectInfo.AdditionalData.AvailableBytes > 0)
                         {
-                            NetworkInterface.DisconnectNotice =
-                                TextRules.CleanChat(disconnectInfo.AdditionalData.GetString(200), 200);
+                            string reason = disconnectInfo.AdditionalData.GetString(200);
+                            mayReconnect = reason == SessionFull || reason == HostBusy || reason == JoinTimedOut;
+                            NetworkInterface.DisconnectNotice = TextRules.CleanChat(reason, 200);
                         }
                     }
                     catch (Exception)
@@ -554,7 +562,7 @@ namespace CS2M.Networking
 
                 _serverPeer = null;
                 _connectWait.Reset();
-                ClientDisconnectEvent?.Invoke();
+                ClientDisconnectEvent?.Invoke(mayReconnect);
             }
             else if (IsServer)
             {
@@ -562,6 +570,26 @@ namespace CS2M.Networking
                 RemotePlayer player = (peer.Tag as PeerState)?.Player;
                 player?.HandleDisconnect();
                 NetworkInterface.Instance.PlayerDisconnected(player);
+            }
+        }
+
+        /// <summary>
+        ///     Whether the connection broke, rather than being closed by the host (stopped, kicked, banned).
+        /// </summary>
+        private static bool IsConnectionLoss(DisconnectReason reason)
+        {
+            switch (reason)
+            {
+                case DisconnectReason.Timeout:
+                case DisconnectReason.ConnectionFailed:
+                case DisconnectReason.HostUnreachable:
+                case DisconnectReason.NetworkUnreachable:
+                case DisconnectReason.UnknownHost:
+                // The host had already dropped us when our side came back
+                case DisconnectReason.PeerNotFound:
+                    return true;
+                default:
+                    return false;
             }
         }
 
@@ -634,14 +662,14 @@ namespace CS2M.Networking
             if (_peers.Count >= MaxPeers || (maxPlayers > 0 && 1 + _peers.Count >= maxPlayers))
             {
                 Log.Info("Connection refused: the session is full");
-                Reject(request, "The session is full");
+                Reject(request, SessionFull);
                 return;
             }
 
             if (pending >= MaxPendingPeers || pendingHere >= MaxPendingPerAddress)
             {
                 RateLimitedLog.Warn("pending-limit", "Connection refused: too many connections still joining");
-                Reject(request, "The host is busy, try again in a moment");
+                Reject(request, HostBusy);
                 return;
             }
 
@@ -677,7 +705,7 @@ namespace CS2M.Networking
                     state.Connected.Elapsed.TotalSeconds > RegisterTimeoutSeconds)
                 {
                     Log.Info($"A joining peer did not register within {RegisterTimeoutSeconds} seconds");
-                    Disconnect(peer, "Joining took too long");
+                    Disconnect(peer, JoinTimedOut);
                     _peers.Remove(peer);
                 }
             }
@@ -691,7 +719,7 @@ namespace CS2M.Networking
 
         public delegate bool OnClientConnectFailed();
 
-        public delegate bool OnClientDisconnect();
+        public delegate bool OnClientDisconnect(bool mayReconnect);
 
         public delegate bool OnClientSetupFailed();
 
