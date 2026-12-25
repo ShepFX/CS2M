@@ -7,6 +7,7 @@ import {format} from "../util/format";
 import mod from "../../mod.json";
 import styles from "./hud.module.scss";
 import {ResyncButton, ResyncStatus} from "./resync";
+import {DriftBadge, DriftNotice} from "./desync";
 import {DisconnectNotice, PlayerActions} from "./moderation";
 
 interface Player {
@@ -14,6 +15,7 @@ interface Player {
     c: string;   // cursor colour
     a: string;   // activity
     me: boolean; // this game's player
+    d?: boolean; // host only: this player's city has drifted from the host's
     id?: number; // the id the host stamps on this player's messages (not set for yourself)
 }
 
@@ -64,6 +66,7 @@ export const MultiplayerHud = () => {
             <button className={styles.collapsed} onClick={() => setVal("SetHudCollapsed", false)}>
                 <span className={styles.dot}/>
                 <span>{players.length}</span>
+                <DriftBadge/>
                 {unread > 0 && <span className={styles.badge}>{unread}</span>}
             </button>
         );
@@ -76,11 +79,13 @@ export const MultiplayerHud = () => {
                 <ResyncButton host={players.some(p => p.me && p.n.endsWith(" (host)"))}/>
                 <button className={styles.hide} onClick={() => setVal("SetHudCollapsed", true)}>–</button>
             </div>
+            <DriftNotice/>
             <div className={styles.players}>
                 {players.map(player => (
                     <div key={player.n} className={styles.player}>
                         <span className={styles.swatch} style={{backgroundColor: player.c}}/>
                         <span className={styles.name}>{player.me ? `${player.n} ${translate("CS2M.UI.Hud.You") ?? ""}` : player.n}</span>
+                        {player.d && <span className={styles.drifted} title={translate("CS2M.UI.Desync.PlayerHint") ?? ""}>{translate("CS2M.UI.Desync.Player")}</span>}
                         {player.a && <span className={styles.activity}>{player.a}</span>}
                         {!player.me && player.id !== undefined && <PlayerActions id={player.id} name={player.n}/>}
                     </div>

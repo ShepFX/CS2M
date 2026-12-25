@@ -239,10 +239,16 @@ namespace CS2M.Helpers
             var saveGame = new SaveWrapper();
             ReadSystemPatch.Stream = data;
             AssetDataPatch.OverrideAssetData = true;
-            bool result = await GameManager.instance.Load(GameMode.Game, Purpose.LoadGame, saveGame);
-            AssetDataPatch.OverrideAssetData = false;
-            ReadSystemPatch.Stream = null;
-            return result;
+            try
+            {
+                return await GameManager.instance.Load(GameMode.Game, Purpose.LoadGame, saveGame);
+            }
+            finally
+            {
+                // Left on after a failed load, these would break every later load
+                AssetDataPatch.OverrideAssetData = false;
+                ReadSystemPatch.Stream = null;
+            }
         }
 
         protected override void OnUpdate()

@@ -195,6 +195,19 @@ namespace CS2M.BaseGame
             return true;
         }
 
+        public static bool Validate(FingerprintCommand c) => CityFingerprint.IsValid(c.Counts, c.SumX, c.SumZ);
+
+        public static bool Validate(DesyncReportCommand c)
+        {
+            if (c.Differences == null || c.Differences.Length != CityFingerprint.Kinds)
+            {
+                return false;
+            }
+
+            c.Username = Inbound.CleanName(c.Username);
+            return true;
+        }
+
         public static bool Validate(PopulationCommand c)
         {
             c.Population = Math.Max(0, c.Population);
