@@ -191,6 +191,11 @@ namespace CS2M.Helpers
     {
         private SaveGameSystem _saveGameSystem;
 
+        /// <summary>
+        ///     Whether the host's city is being loaded right now.
+        /// </summary>
+        public static bool IsLoading => ReadSystemPatch.Stream != null;
+
         protected override void OnCreate()
         {
             base.OnCreate();

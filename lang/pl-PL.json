@@ -132,5 +132,8 @@
   "CS2M.UI.Moderation.Ban": "Zbanuj",
   "CS2M.UI.Moderation.ConfirmBan": "Zbanować {NAME}?",
   "CS2M.UI.Moderation.Cancel": "Anuluj",
+  "CS2M.UI.Reconnect.Status": "Utracono połączenie. Ponowne łączenie ({N})… Zmiany wprowadzone teraz zostaną utracone.",
+  "CS2M.UI.Reconnect.Cancel": "Anuluj",
+  "CS2M.UI.Reconnect.Failed": "Utracono połączenie z hostem i nie udało się połączyć ponownie. To miasto jest teraz twoją własną kopią.",
   "CS2M.UI.Moderation.OK": "OK"
 }

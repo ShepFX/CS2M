@@ -359,6 +359,7 @@ namespace CS2M.BaseGame
             _name = name;
             _capacity = Math.Max(1, capacity);
             _perFrame = Math.Max(1, perFrame);
+            InboundQueues.Add(Clear);
         }
 
         public bool IsEmpty => _queue.IsEmpty;
@@ -418,6 +419,33 @@ namespace CS2M.BaseGame
             while (_queue.TryDequeue(out _))
             {
                 Interlocked.Decrement(ref _count);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Every <see cref="InboundQueue{T}" />, to empty them all between two sessions.
+    /// </summary>
+    public static class InboundQueues
+    {
+        private static readonly List<Action> Clears = new List<Action>();
+
+        internal static void Add(Action clear)
+        {
+            lock (Clears)
+            {
+                Clears.Add(clear);
+            }
+        }
+
+        public static void ClearAll()
+        {
+            lock (Clears)
+            {
+                foreach (Action clear in Clears)
+                {
+                    clear();
+                }
             }
         }
     }
