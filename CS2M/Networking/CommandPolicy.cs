@@ -56,6 +56,7 @@ namespace CS2M.Networking
             typeof(DevTreeRequestCommand),
             typeof(TilePurchaseRequestCommand),
             typeof(ResyncRequestCommand),
+            typeof(DesyncReportCommand),
             // Presence
             typeof(CursorCommand),
             typeof(ChatMessageCommand),

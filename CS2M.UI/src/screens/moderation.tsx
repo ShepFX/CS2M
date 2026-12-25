@@ -44,7 +44,8 @@ export const PlayerActions = ({id, name}: {id: number, name: string}) => {
     );
 }
 
-// Shown to a player the host kicked or banned, until dismissed.
+// Why this player left the session (kicked, banned, or the city failed to load), until dismissed. The notice is
+// a translation key or plain text.
 export const DisconnectNotice = () => {
     const {translate} = useLocalization();
     const notice = useValue(noticeBinding);
@@ -54,7 +55,7 @@ export const DisconnectNotice = () => {
 
     return (
         <div className={styles.noticeBox}>
-            <span>{notice}</span>
+            <span>{translate(notice, notice)}</span>
             <button className={styles.action} onClick={() => trigger(mod.id, "DismissDisconnectNotice")}>{translate("CS2M.UI.Moderation.OK")}</button>
         </div>
     );

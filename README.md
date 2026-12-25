@@ -30,6 +30,10 @@ One player hosts and the others join. The host's game is the authority for the c
   the lobby server), passes the host's checks (game and CS2M version, DLCs, mods, username, password, player
   limit) and downloads the host's city. A **Resync** button in the HUD downloads it again; on the host it sends
   the city to every joiner again.
+- **Desync detection.** Every 20 seconds the host sends a small summary of its city (counts and positions of
+  roads and other networks, buildings, drawn areas and transport lines). A joiner whose city keeps differing for
+  about a minute sees what differs in the HUD, with a Resync button, and is marked "out of sync" in the host's
+  player list. Zoning, terrain, water, trees, props and building upgrades are not compared.
 - **Player actions.** Roads, zoning, buildings, bulldozing, areas, terraforming, water sources, transit lines,
   upgrades, policies, names and their settings are captured on the player's side as they are applied, sent as
   commands, and rebuilt by the other games. A joiner's command goes to the host, which checks who sent it

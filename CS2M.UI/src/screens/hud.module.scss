@@ -200,3 +200,33 @@ $muted: rgba(255, 255, 255, 0.6);
     font-size: 13rem;
     pointer-events: auto;
 }
+
+// this city has drifted from the host's (joiners), and the mark on a drifted player's row (host)
+.drift {
+    display: flex;
+    flex-direction: column;
+    padding: 8rem 10rem;
+    border-bottom: 1rem solid $line;
+    background-color: rgba(226, 49, 42, 0.18);
+}
+
+.driftTitle {
+    font-size: 13rem;
+    font-weight: bold;
+}
+
+.driftParts {
+    font-size: 11rem;
+    color: $muted;
+    padding: 2rem 0 6rem 0;
+}
+
+.driftButtons {
+    display: flex;
+}
+
+.drifted {
+    margin-right: 6rem;
+    font-size: 11rem;
+    color: #ff8a80;
+}
