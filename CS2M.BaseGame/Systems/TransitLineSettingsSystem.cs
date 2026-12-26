@@ -32,15 +32,27 @@ namespace CS2M.BaseGame.Systems
 
         private static readonly Dictionary<Entity, float> SuppressUntil = new Dictionary<Entity, float>();
 
+        // lines whose old settings were just put back: another change to one is still this player's
+        private static readonly HashSet<Entity> Restored = new HashSet<Entity>();
+
         private EntityQuery _lines;
         private PrefabSystem _prefabSystem;
         private NameSystem _nameSystem;
+        private TransitLineApplySystem _applySystem;
         private Dictionary<Entity, string> _known;
+        // the settings behind _known, to put back what the host doesn't allow
+        private Dictionary<Entity, TransitLineSettingsCommand> _knownSettings;
         private float _lastCheck;
+
+        /// <summary>
+        ///     Whether another player's settings for this line are still on their way in.
+        /// </summary>
+        public static bool IsSuppressed(Entity route) => SuppressUntil.ContainsKey(route);
 
         public static void Suppress(Entity route)
         {
             SuppressUntil[route] = UnityEngine.Time.realtimeSinceStartup + SuppressTime;
+            Restored.Remove(route);
         }
 
         protected override void OnCreate()
@@ -48,6 +60,7 @@ namespace CS2M.BaseGame.Systems
             base.OnCreate();
             _prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
             _nameSystem = World.GetOrCreateSystemManaged<NameSystem>();
+            _applySystem = World.GetOrCreateSystemManaged<TransitLineApplySystem>();
             _lines = GetEntityQuery(new EntityQueryDesc
             {
                 All = new[]
@@ -64,7 +77,9 @@ namespace CS2M.BaseGame.Systems
             if (Command.CurrentRole == MultiplayerRole.None)
             {
                 _known = null;
+                _knownSettings = null;
                 SuppressUntil.Clear();
+                Restored.Clear();
                 return;
             }
 
@@ -76,6 +91,7 @@ namespace CS2M.BaseGame.Systems
 
             _lastCheck = now;
             var current = new Dictionary<Entity, string>();
+            var currentSettings = new Dictionary<Entity, TransitLineSettingsCommand>();
             using (NativeArray<Entity> lines = _lines.ToEntityArray(Allocator.Temp))
             {
                 foreach (Entity line in lines)
@@ -83,6 +99,7 @@ namespace CS2M.BaseGame.Systems
                     TransitLineSettingsCommand settings = Describe(line);
                     string signature = Signature(settings);
                     current[line] = signature;
+                    currentSettings[line] = settings;
                     if (_known == null || Command.SendToAll == null)
                     {
                         continue;
@@ -92,7 +109,15 @@ namespace CS2M.BaseGame.Systems
                     if (_known.TryGetValue(line, out string known))
                     {
                         send = known != signature &&
-                               !(SuppressUntil.TryGetValue(line, out float until) && now < until);
+                               (Restored.Contains(line) || !(SuppressUntil.TryGetValue(line, out float until) && now < until));
+                        if (send && Permissions.Block(Permission.Build))
+                        {
+                            _applySystem.ApplySettings(line, _knownSettings[line]);
+                            Restored.Add(line);
+                            current[line] = known;
+                            currentSettings[line] = _knownSettings[line];
+                            send = false;
+                        }
                     }
                     else
                     {
@@ -115,6 +140,7 @@ namespace CS2M.BaseGame.Systems
             }
 
             _known = current;
+            _knownSettings = currentSettings;
             var expired = new List<Entity>();
             foreach (KeyValuePair<Entity, float> pair in SuppressUntil)
             {
@@ -127,6 +153,7 @@ namespace CS2M.BaseGame.Systems
             foreach (Entity entity in expired)
             {
                 SuppressUntil.Remove(entity);
+                Restored.Remove(entity);
             }
         }
 

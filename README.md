@@ -59,6 +59,12 @@ One player hosts and the others join. The host's game is the authority for the c
 - **Simulation.** What the simulation decides stays with the host: buildings that grow, level up or are
   abandoned, money, taxes, budgets, map tiles and progression (XP, milestones, development tree, loans). Joiners
   copy the host's values, and see the host's population, happiness and demand bars.
+- **Permissions.** Everyone may do everything unless the host changes it. **⋯** then **Permissions** on a player's row
+  in the HUD turns off building, bulldozing, terrain, money (taxes, budgets, loans), managing (policies, building
+  settings, names, colours, map tiles, development tree) or game speed for that player, at any time. **New joiners may**
+  sets what players get who join for the first time, and is remembered. What a player may do is kept by name until the
+  host closes the game. The joiner's game stops a forbidden change with a short message before it happens, and the host
+  refuses it as well.
 - **Reconnecting.** When a joiner loses the connection (a timeout, not a kick or the host stopping), the mod joins
   again by itself: up to five attempts over about two minutes, with a **Cancel** button. The host's city is
   downloaded again, so changes made while disconnected are lost. Loading another city or going to the main menu
@@ -83,7 +89,7 @@ Stored in the mod's settings file but not shown in the options:
 - `LobbyUrl`: the lobby server's HTTP address for the server browser list; the default lobby's is
   `https://cs2.shep.rip`.
 - The last used join address and port, host port and username; whether the HUD is collapsed; the host's player
-  limit; the recently joined sessions; and the addresses the host has banned (these stay on the host's PC).
+  limit; what new joiners may not do; the recently joined sessions; and the addresses the host has banned (these stay on the host's PC).
 
 The host screen has the port, username, an optional password (kept for this game run only) and a player limit
 (the host included; empty for no limit). The join screen lists the lobby's sessions in a **Browse** tab and a

@@ -31,6 +31,7 @@ namespace CS2M.BaseGame.Systems
         private PrefabSystem _prefabSystem;
         private ToolSystem _toolSystem;
         private SelectedInfoUISystem _selectedInfoUISystem;
+        private PolicySyncSystem _policySyncSystem;
         private EntityQuery _modifyEvents;
         private EntityQuery _deletedObjects;
 
@@ -40,6 +41,7 @@ namespace CS2M.BaseGame.Systems
             _prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
             _toolSystem = World.GetOrCreateSystemManaged<ToolSystem>();
             _selectedInfoUISystem = World.GetOrCreateSystemManaged<SelectedInfoUISystem>();
+            _policySyncSystem = World.GetOrCreateSystemManaged<PolicySyncSystem>();
             _modifyEvents = GetEntityQuery(ComponentType.ReadOnly<Event>(), ComponentType.ReadOnly<Modify>());
             _deletedObjects = GetEntityQuery(new EntityQueryDesc
             {
@@ -62,11 +64,43 @@ namespace CS2M.BaseGame.Systems
 
             if (Command.SendToAll != null)
             {
+                DropForbiddenPolicies();
                 SendPolicyChanges();
                 SendPanelDeletes();
             }
 
             ApplyReceived();
+        }
+
+        /// <summary>
+        ///     Removes the events of policies the host doesn't let this player change (of buildings, the city,
+        ///     districts and lines) before ModifiedSystem sees them. What other players changed arrives as the same
+        ///     events, except on buildings, whose received events are only made after this.
+        /// </summary>
+        private void DropForbiddenPolicies()
+        {
+            bool manage = !Permissions.IsBlocked(Permission.Manage);
+            bool build = !Permissions.IsBlocked(Permission.Build);
+            if ((manage && build) || _modifyEvents.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            using (NativeArray<Entity> entities = _modifyEvents.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity entity in entities)
+                {
+                    Modify modify = EntityManager.GetComponentData<Modify>(entity);
+                    bool line = EntityManager.HasComponent<Game.Routes.Route>(modify.m_Entity);
+                    bool received = line
+                        ? TransitLineSettingsSystem.IsSuppressed(modify.m_Entity)
+                        : _policySyncSystem.IsExpected(modify.m_Entity, modify.m_Policy);
+                    if (!received && Permissions.Block(line ? Permission.Build : Permission.Manage))
+                    {
+                        EntityManager.DestroyEntity(entity);
+                    }
+                }
+            }
         }
 
         private void SendPolicyChanges()

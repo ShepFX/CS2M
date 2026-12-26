@@ -4,6 +4,7 @@ import {useState} from "react";
 import mod from "../../mod.json";
 import styles from "./hud.module.scss";
 import {format} from "../util/format";
+import {PlayerPermissions} from "./permissions";
 
 const isHostBinding = bindValue<boolean>(mod.id, 'IsHost', false);
 const banCountBinding = bindValue<number>(mod.id, 'BanCount', 0);
@@ -15,15 +16,20 @@ export const PlayerActions = ({id, name}: {id: number, name: string}) => {
     const isHost = useValue(isHostBinding);
     const [open, setOpen] = useState(false);
     const [confirmBan, setConfirmBan] = useState(false);
+    const [permissions, setPermissions] = useState(false);
     if (!isHost) {
         return null;
     }
 
-    const close = () => { setOpen(false); setConfirmBan(false); };
+    const close = () => { setOpen(false); setConfirmBan(false); setPermissions(false); };
     const kick = (ban: boolean) => { trigger(mod.id, "KickPlayer", id, ban); close(); };
 
     if (!open) {
         return <button className={styles.more} onClick={() => setOpen(true)} title={format(translate("CS2M.UI.Moderation.Moderate"), {NAME: name})}>⋯</button>;
+    }
+
+    if (permissions) {
+        return <PlayerPermissions id={id} name={name} onClose={close}/>;
     }
 
     return (
@@ -36,6 +42,7 @@ export const PlayerActions = ({id, name}: {id: number, name: string}) => {
                 </>
             ) : (
                 <>
+                    <button className={styles.action} onClick={() => setPermissions(true)}>{translate("CS2M.UI.Permissions.Button")}</button>
                     <button className={styles.action} onClick={() => kick(false)}>{translate("CS2M.UI.Moderation.Kick")}</button>
                     <button className={styles.danger} onClick={() => setConfirmBan(true)}>{translate("CS2M.UI.Moderation.Ban")}</button>
                     <button className={styles.action} onClick={close}>✕</button>

@@ -7,6 +7,7 @@ import {format} from "../util/format";
 import mod from "../../mod.json";
 import styles from "./hud.module.scss";
 import {ResyncButton, ResyncStatus} from "./resync";
+import {NewJoinerPermissions} from "./permissions";
 import {DriftBadge, DriftNotice} from "./desync";
 import {BannedPlayers, DisconnectNotice, PlayerActions} from "./moderation";
 
@@ -91,6 +92,7 @@ export const MultiplayerHud = () => {
                     </div>
                 ))}
             </div>
+            <NewJoinerPermissions/>
             {players.some(p => p.me && p.n.endsWith(" (host)")) && <BannedPlayers/>}
             <div className={styles.messages}>
                 {messages.slice(-VISIBLE_MESSAGES).map((message, i) => message.user === "CS2M" ? (

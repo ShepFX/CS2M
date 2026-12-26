@@ -35,6 +35,7 @@ namespace CS2M.BaseGame.Systems
         private Dictionary<Entity, string> _known;
         private string _knownCity;
         private float _lastCheck;
+        private bool _restored;
 
         protected override void OnCreate()
         {
@@ -83,8 +84,10 @@ namespace CS2M.BaseGame.Systems
                 SendChanges(names, city);
             }
 
-            _known = names;
-            _knownCity = city;
+            // read again when a name was put back
+            _known = _restored ? GetNames() : names;
+            _knownCity = _restored ? _cityConfigurationSystem.cityName ?? "" : city;
+            _restored = false;
         }
 
         private void SendChanges(Dictionary<Entity, string> names, string city)
@@ -93,7 +96,7 @@ namespace CS2M.BaseGame.Systems
             {
                 if (!_known.TryGetValue(pair.Key, out string old) || old != pair.Value)
                 {
-                    Send(pair.Key, pair.Value);
+                    Send(pair.Key, pair.Value, old);
                 }
             }
 
@@ -103,18 +106,25 @@ namespace CS2M.BaseGame.Systems
                 if (!names.ContainsKey(pair.Key) && EntityManager.Exists(pair.Key) &&
                     !EntityManager.HasComponent<Deleted>(pair.Key))
                 {
-                    Send(pair.Key, "");
+                    Send(pair.Key, "", pair.Value);
                 }
             }
 
             if (_knownCity != null && city != _knownCity)
             {
+                if (Permissions.Block(Permission.Manage))
+                {
+                    _cityConfigurationSystem.cityName = _knownCity;
+                    _restored = true;
+                    return;
+                }
+
                 Command.SendToAll(new RenameCommand { City = true, Name = city });
                 BaseGameLog.Info($"City name sent: {city}");
             }
         }
 
-        private void Send(Entity entity, string name)
+        private void Send(Entity entity, string name, string old)
         {
             if (!EntityManager.Exists(entity))
             {
@@ -146,6 +156,13 @@ namespace CS2M.BaseGame.Systems
             NetRef target = NetRefs.Describe(EntityManager, described, _prefabSystem);
             if (target.Kind == 0)
             {
+                return;
+            }
+
+            if (Permissions.Block(Permission.Manage))
+            {
+                _nameSystem.SetCustomName(entity, old ?? "");
+                _restored = true;
                 return;
             }
 
