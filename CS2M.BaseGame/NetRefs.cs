@@ -155,7 +155,7 @@ namespace CS2M.BaseGame
             }
 
             NetData first = em.GetComponentData<NetData>(a), second = em.GetComponentData<NetData>(b);
-            return (first.m_RequiredLayers & second.m_ConnectLayers) != 0 || (second.m_RequiredLayers & first.m_ConnectLayers) != 0;
+            return NetUtils.CanConnect(first, second);
         }
 
         /// <summary>

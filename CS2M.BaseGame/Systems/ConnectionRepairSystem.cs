@@ -32,9 +32,23 @@ namespace CS2M.BaseGame.Systems
         // the ground, and with it the connection point, can be a little higher or lower in another game
         private const float HeightDifference = 5f;
 
+        // two junctions at one spot are only the same connection if they're about as high
+        private const float DuplicateHeight = 2f;
+
         private const Layer Utilities = Layer.WaterPipe | Layer.SewagePipe | Layer.PowerlineLow | Layer.PowerlineHigh;
 
         private static float _due = float.MaxValue;
+
+        private struct ConnectionPoint
+        {
+            public float3 Position;
+            public Entity Net;
+
+            // a connector: a junction without a segment
+            public bool Single;
+        }
+
+        private readonly HashSet<Entity> _reported = new HashSet<Entity>();
 
         private EntityQuery _buildings;
         private EntityArchetype _archetype;
@@ -52,9 +66,10 @@ namespace CS2M.BaseGame.Systems
             {
                 All = new[]
                 {
-                    ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<Transform>(), ComponentType.ReadOnly<PrefabRef>(),
+                    ComponentType.ReadOnly<Transform>(), ComponentType.ReadOnly<PrefabRef>(),
                     ComponentType.ReadOnly<BuildingNet>()
                 },
+                Any = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<Game.Buildings.Extension>() },
                 None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>() }
             });
             _archetype = EntityManager.CreateArchetype(
@@ -75,6 +90,7 @@ namespace CS2M.BaseGame.Systems
             if (!_inSession)
             {
                 _inSession = true;
+                _reported.Clear();
                 CheckSoon();
             }
 
@@ -109,24 +125,48 @@ namespace CS2M.BaseGame.Systems
                     }
 
                     Transform transform = EntityManager.GetComponentData<Transform>(building);
-                    foreach (KeyValuePair<float3, Entity> point in ConnectionPoints(prefab))
+                    foreach (ConnectionPoint point in ConnectionPoints(prefab))
                     {
-                        float3 position = ObjectUtils.LocalToWorld(transform, point.Key);
-                        Entity own = NetRefs.OwnJunction(EntityManager, building, position, point.Value, SameSpot);
-                        foreach (Entity node in NetRefs.JunctionsAt(EntityManager, position, point.Value, SameSpot, HeightDifference))
+                        float3 position = ObjectUtils.LocalToWorld(transform, point.Position);
+                        Entity own = NetRefs.OwnJunction(EntityManager, building, position, point.Net, SameSpot);
+                        List<Entity> nodes = NetRefs.JunctionsAt(EntityManager, position, point.Net, SameSpot, float.MaxValue);
+                        nodes.RemoveAll(node => node == own || EntityManager.HasComponent<Owner>(node));
+                        if (nodes.Count == 0)
                         {
-                            if (node == own || EntityManager.HasComponent<Owner>(node))
+                            continue;
+                        }
+
+                        // power lines can cross at the same spot, one above the other
+                        nodes.Sort((a, b) => HeightTo(a, position.y).CompareTo(HeightTo(b, position.y)));
+                        if (own == Entity.Null)
+                        {
+                            Entity nearest = nodes[0];
+                            if (HeightTo(nearest, position.y) > HeightDifference)
+                            {
+                                if (_reported.Add(nearest))
+                                {
+                                    BaseGameLog.Info($"Junction at {EntityManager.GetComponentData<Node>(nearest).m_Position} is " +
+                                                     $"too far above or below a building's connection point at {position}, left alone");
+                                }
+
+                                continue;
+                            }
+
+                            if (HasOwnedSegment(nearest))
                             {
                                 continue;
                             }
 
-                            if (own == Entity.Null)
-                            {
-                                Adopt(building, node);
-                                own = node;
-                                adopted++;
-                            }
-                            else
+                            Adopt(building, nearest, point);
+                            nodes.RemoveAt(0);
+                            own = nearest;
+                            adopted++;
+                        }
+
+                        float height = EntityManager.GetComponentData<Node>(own).m_Position.y;
+                        foreach (Entity node in nodes)
+                        {
+                            if (HeightTo(node, height) <= DuplicateHeight)
                             {
                                 rejoin[node] = own;
                             }
@@ -145,9 +185,9 @@ namespace CS2M.BaseGame.Systems
         /// <summary>
         ///     The ends of the pipes and power lines a building comes with, relative to it, and their type.
         /// </summary>
-        private List<KeyValuePair<float3, Entity>> ConnectionPoints(Entity prefab)
+        private List<ConnectionPoint> ConnectionPoints(Entity prefab)
         {
-            var points = new List<KeyValuePair<float3, Entity>>();
+            var points = new List<ConnectionPoint>();
             DynamicBuffer<PrefabNet> nets = EntityManager.GetBuffer<PrefabNet>(prefab, true);
             for (int i = 0; i < nets.Length; i++)
             {
@@ -158,25 +198,76 @@ namespace CS2M.BaseGame.Systems
                     continue;
                 }
 
-                points.Add(new KeyValuePair<float3, Entity>(nets[i].m_Curve.a, net));
-                if (math.distance(nets[i].m_Curve.a, nets[i].m_Curve.d) > SameSpot)
+                Bezier4x3 curve = nets[i].m_Curve;
+                bool single = math.distance(curve.a, curve.d) < 0.01f;
+                points.Add(new ConnectionPoint { Position = curve.a, Net = net, Single = single });
+                if (!single)
                 {
-                    points.Add(new KeyValuePair<float3, Entity>(nets[i].m_Curve.d, net));
+                    points.Add(new ConnectionPoint { Position = curve.d, Net = net });
                 }
             }
 
             return points;
         }
 
+        private float HeightTo(Entity node, float height) =>
+            math.abs(EntityManager.GetComponentData<Node>(node).m_Position.y - height);
+
+        // the game doesn't link a building to a junction that already has a building's segment at it
+        private bool HasOwnedSegment(Entity node)
+        {
+            if (!EntityManager.HasBuffer<ConnectedEdge>(node))
+            {
+                return false;
+            }
+
+            DynamicBuffer<ConnectedEdge> connected = EntityManager.GetBuffer<ConnectedEdge>(node, true);
+            for (int i = 0; i < connected.Length; i++)
+            {
+                if (EntityManager.HasComponent<Owner>(connected[i].m_Edge) && !EntityManager.HasComponent<Deleted>(connected[i].m_Edge))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         ///     Gives a junction to the building, as the game does when a player builds onto it.
         /// </summary>
-        private void Adopt(Entity building, Entity node)
+        private void Adopt(Entity building, Entity node, ConnectionPoint point)
         {
+            if (point.Single)
+            {
+                // capacity, voltage and direction come from the junction's prefab
+                EntityManager.SetComponentData(node, new PrefabRef(point.Net));
+                EntityManager.AddComponent<Standalone>(node);
+            }
+
             EntityManager.AddComponentData(node, new Owner(building));
             EntityManager.GetBuffer<BuildingNet>(building).Add(new BuildingNet(node));
             NetRefs.MarkUpdated(EntityManager, node);
+            Relink(building);
+        }
+
+        /// <summary>
+        ///     Has the game link the building to its junctions again. It handles those of an upgrade or extension
+        ///     together with the main building's.
+        /// </summary>
+        private void Relink(Entity building)
+        {
             NetRefs.MarkUpdated(EntityManager, building);
+            while (EntityManager.HasComponent<Owner>(building))
+            {
+                building = EntityManager.GetComponentData<Owner>(building).m_Owner;
+                if (!EntityManager.Exists(building) || !EntityManager.HasComponent<Building>(building))
+                {
+                    return;
+                }
+
+                NetRefs.MarkUpdated(EntityManager, building);
+            }
         }
 
         /// <summary>
@@ -235,34 +326,57 @@ namespace CS2M.BaseGame.Systems
                 EntityManager.AddComponent<Deleted>(edge);
             }
 
-            foreach (Entity node in junctions.Keys)
+            var touching = new HashSet<Entity>();
+            foreach (KeyValuePair<Entity, Entity> junction in junctions)
             {
-                if (!StillUsed(node, edges))
+                Relink(EntityManager.GetComponentData<Owner>(junction.Value).m_Owner);
+                if (!StillUsed(junction.Key, edges, touching))
                 {
-                    EntityManager.AddComponent<Deleted>(node);
+                    EntityManager.AddComponent<Deleted>(junction.Key);
                 }
+            }
+
+            foreach (Entity edge in touching)
+            {
+                NetRefs.MarkUpdated(EntityManager, edge);
             }
 
             return edges.Count;
         }
 
-        private bool StillUsed(Entity node, HashSet<Entity> rebuilt)
+        /// <summary>
+        ///     Whether a segment that isn't being rebuilt ends at this junction. Those it only touches midway are
+        ///     collected in <paramref name="touching" />.
+        /// </summary>
+        private bool StillUsed(Entity node, HashSet<Entity> rebuilt, HashSet<Entity> touching)
         {
             if (!EntityManager.HasBuffer<ConnectedEdge>(node))
             {
                 return false;
             }
 
+            bool used = false;
             DynamicBuffer<ConnectedEdge> connected = EntityManager.GetBuffer<ConnectedEdge>(node, true);
             for (int i = 0; i < connected.Length; i++)
             {
-                if (EntityManager.Exists(connected[i].m_Edge) && !rebuilt.Contains(connected[i].m_Edge))
+                Entity edge = connected[i].m_Edge;
+                if (!EntityManager.Exists(edge) || EntityManager.HasComponent<Deleted>(edge) || rebuilt.Contains(edge))
                 {
-                    return true;
+                    continue;
+                }
+
+                Edge ends = EntityManager.GetComponentData<Edge>(edge);
+                if (ends.m_Start == node || ends.m_End == node)
+                {
+                    used = true;
+                }
+                else
+                {
+                    touching.Add(edge);
                 }
             }
 
-            return false;
+            return used;
         }
 
         private float2 Elevation(Entity entity) => EntityManager.HasComponent<Game.Net.Elevation>(entity)

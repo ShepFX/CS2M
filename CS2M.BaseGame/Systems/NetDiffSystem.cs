@@ -339,6 +339,13 @@ namespace CS2M.BaseGame.Systems
                             0f, CoursePosFlags.IsFirst, prefab, removed);
                         CoursePos end = End(data.EndNode, data.EndOwner, MathUtils.EndTangent(curve), data.EndElevation,
                             1f, CoursePosFlags.IsLast, prefab, removed);
+                        if (data.Owner != null && ((data.StartOwner == null && start.m_Entity == Entity.Null) ||
+                                                   (data.EndOwner == null && end.m_Entity == Entity.Null)))
+                        {
+                            // the game may give the new junction to the building as well
+                            BaseGameLog.Info($"Segment of {data.Owner.Prefab} received with a new junction that isn't the building's");
+                        }
+
                         curve.a += start.m_Position - NetRefs.V3(data.StartNode);
                         curve.d += end.m_Position - NetRefs.V3(data.EndNode);
                         Entity entity = buffer.CreateEntity(_archetype);
