@@ -242,7 +242,8 @@ namespace CS2M.Networking
 
         /// <summary>
         ///     The game is about to load a city or the main menu. Unless it's the host's city, the player has moved
-        ///     on, and reconnecting would pull them out of what they're doing.
+        ///     on: reconnecting would pull them out of what they're doing, and staying connected would send the other
+        ///     city's name, taxes and edits into the session. The same goes for a host, whose joiners would get them.
         /// </summary>
         public void GameLoading()
         {
@@ -250,6 +251,11 @@ namespace CS2M.Networking
             {
                 CancelReconnect();
                 _reconnect.Forget();
+                if (PlayerStatus != PlayerStatus.INACTIVE)
+                {
+                    Log.Info("Leaving the session: another city or the main menu is loading");
+                    Inactive();
+                }
             }
         }
 

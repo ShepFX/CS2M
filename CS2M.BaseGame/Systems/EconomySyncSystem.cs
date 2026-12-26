@@ -234,7 +234,9 @@ namespace CS2M.BaseGame.Systems
     }
 
     /// <summary>
-    ///     Joiners: puts the host's population into the city just before the top bar reads it.
+    ///     Joiners: puts the host's population, happiness and demand in place just before the bottom bar reads them.
+    ///     Must run before CityInfoUISystem, the first of the UI systems that show them: the joiner's own simulation
+    ///     writes its own figures every few frames, and any that get through flicker on screen.
     /// </summary>
     public partial class PopulationDisplaySystem : GameSystemBase
     {
@@ -272,6 +274,7 @@ namespace CS2M.BaseGame.Systems
             population.m_AverageHappiness = Latest.AverageHappiness;
             population.m_AverageHealth = Latest.AverageHealth;
             EntityManager.SetComponentData(city, population);
+            DemandBars.Show(World, Latest.Demand, Latest.AverageHappiness);
         }
     }
 }
