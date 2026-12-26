@@ -119,11 +119,19 @@ function sameText(a: string | null | undefined, b: string | null | undefined): b
 }
 
 /**
+ * "1.6.2f1 (768.21d1) [6300.27778]" -> "1.6.2f1": the release. The rest identifies the build, which can differ
+ * between stores (and the lobby cuts long versions short), so it isn't compared.
+ */
+export function shortVersion(version?: string | null): string {
+    return (version ?? "").trim().split(" ")[0];
+}
+
+/**
  * Compares a session with this game: versions, and each of the host's mods against the enabled local ones
  * (by id, else by name, as a local copy of a Paradox mod has a different id).
  */
 export function checkSession(session: LobbySession, local: LocalVersions, localMods: LocalMod[]): SessionCheck {
-    const gameOk = !!session.gameVersion && session.gameVersion === local.game;
+    const gameOk = sameText(shortVersion(session.gameVersion), shortVersion(local.game));
     const modOk = !!session.modVersion && session.modVersion === local.mod;
     const mods: ModCheck[] = [];
     let missing = 0;

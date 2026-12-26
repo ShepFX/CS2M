@@ -16,8 +16,10 @@ namespace CS2M.Util
                 Mods = remote.Mods
             };
 
-            // Check to see if the game versions match
-            if (!VersionUtil.GetGameVersion().Equals(remote.GameVersion))
+            // Check to see if the game versions match. Steam and the Microsoft Store may each have their own
+            // build of a release, so only the release has to be the same.
+            if (!VersionUtil.GetGameVersion().Equals(remote.GameVersion) &&
+                !CompatRules.SameRelease(VersionUtil.GetGameVersion().ToString(), $"{remote.GameVersion}"))
             {
                 Log.Debug(
                     $"[Preconditions Check] Game versions don't match Local: {VersionUtil.GetGameVersion()} Remote: {remote.GameVersion}");
@@ -34,7 +36,7 @@ namespace CS2M.Util
 
             // Check both clients have the same DLCs enabled
             List<int> localDlcs = DlcCompat.RequiredDLCsForSync;
-            if (!localDlcs.All(remote.DlcIds.Contains) || localDlcs.Count != remote.DlcIds.Count)
+            if (!CompatRules.SameDlcs(localDlcs, remote.DlcIds))
             {
                 Log.Debug("[Preconditions Check] DLCs don't match.");
                 Log.Debug($"[Preconditions Check] Remote DLCs: {string.Join(", ", remote.DlcIds)}");
