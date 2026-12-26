@@ -18,11 +18,10 @@ Feel free to join the development Discord server [here](https://discord.gg/RjACP
 
 ### Mod Dependencies
 
-Other Cities Skylines 2 mods that are required for CS2M to function properly:
+Other Cities Skylines 2 mods that CS2M lists as required (its menus have labels without I18n EveryWhere too, as
+CS2M loads its own texts from `lang/`):
 
 - [I18n EveryWhere](https://mods.paradoxplaza.com/mods/75426/Windows)
-
-CS2M also loads its own texts from `lang/`, so its menus have labels when I18n EveryWhere is missing or not working.
 
 ## How multiplayer works
 
