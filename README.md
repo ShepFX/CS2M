@@ -47,6 +47,9 @@ One player hosts and the others join. The host's game is the authority for the c
   the lobby server), passes the host's checks (game and CS2M version, DLCs, mods, username, password, player
   limit) and downloads the host's city. A **Resync** button in the HUD downloads it again; on the host it sends
   the city to every joiner again.
+- **Backup.** Before the server starts, the host's game saves a copy of the city as
+  `<city> - CS2M backup <date and time>`, listed with the other saves. The five newest per city are kept. A backup the
+  player saved over is theirs and is never deleted. If the save fails, hosting starts anyway and the host is told.
 - **Desync detection.** Every 20 seconds the host sends a small summary of its city (counts and positions of
   roads and other networks, buildings, drawn areas and transport lines). A joiner whose city keeps differing for
   about a minute sees what differs in the HUD, with a Resync button, and is marked "out of sync" in the host's
@@ -78,6 +81,7 @@ One player hosts and the others join. The host's game is the authority for the c
 In the game's options, under CS2M:
 
 - **Logging Level**: how much CS2M writes to its log.
+- **Back up the city before hosting**: on by default.
 - **API Server** / **API Server Port** (advanced): the lobby server's UDP address. The default lobby is
   `relay.shep.rip` port `4242`. Saved settings that still point at the old `api.citiesskylinesmultiplayer.com` are
   moved to the default.

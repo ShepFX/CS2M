@@ -29,6 +29,10 @@ namespace CS2M.Settings
         [SettingsUISetter(typeof(ModSettings), nameof(OnSetLoggingLevel))]
         public int LoggingLevel { get; set; }
 
+        // Save a copy of the city before hosting it (see Helpers/CityBackup.cs)
+        [SettingsUISection(Section, GeneralSettings)]
+        public bool BackupOnHost { get; set; }
+
         [SettingsUISection(Section, AdvancedSettings)]
         [SettingsUITextInput]
         public string ApiServer { get; set; }
@@ -77,6 +81,7 @@ namespace CS2M.Settings
         public sealed override void SetDefaults()
         {
             LoggingLevel = Level.Info.severity;
+            BackupOnHost = true;
             ApiServer = DefaultApiServer;
             ApiServerPort = DefaultApiServerPort;
             LobbyUrl = DefaultLobbyUrl;

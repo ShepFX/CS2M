@@ -57,7 +57,8 @@ namespace CS2M.Networking
         private int _nextPlayerId = HostPlayerId + 1;
 
         /// <summary>
-        ///     Why the host disconnected us (kicked/banned), shown once in the HUD; null when there's nothing to show.
+        ///     Why the host disconnected us (kicked/banned), or that hosting started without a backup of the city.
+        ///     Shown once in the HUD; null when there's nothing to show.
         /// </summary>
         public static string DisconnectNotice;
 

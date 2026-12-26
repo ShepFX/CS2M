@@ -207,6 +207,15 @@ $muted: rgba(255, 255, 255, 0.6);
     pointer-events: auto;
 }
 
+.noticeBelow {
+    top: 106rem;
+}
+
+.noticeText {
+    font-size: 13rem;
+    padding-bottom: 6rem;
+}
+
 // this city has drifted from the host's (joiners), and the mark on a drifted player's row (host)
 .drift {
     display: flex;

@@ -61,19 +61,31 @@ export const BannedPlayers = () => {
     );
 }
 
-// Why this player left the session (kicked, banned, or the city failed to load), until dismissed. The notice is
-// a translation key or plain text.
-export const DisconnectNotice = () => {
+// Why this player left the session (kicked, banned, or the city failed to load), or that they are hosting without
+// a backup of the city, until dismissed. The notice is a translation key or plain text. In a session it sits in the
+// HUD, or below the button of the hidden HUD.
+export const DisconnectNotice = ({place}: { place?: "hud" | "below" }) => {
     const {translate} = useLocalization();
     const notice = useValue(noticeBinding);
     if (!notice) {
         return null;
     }
 
+    const text = translate(notice, notice);
+    const ok = <button className={styles.action} onClick={() => trigger(mod.id, "DismissDisconnectNotice")}>{translate("CS2M.UI.Moderation.OK")}</button>;
+    if (place === "hud") {
+        return (
+            <div className={styles.drift}>
+                <div className={styles.noticeText}>{text}</div>
+                <div className={styles.driftButtons}>{ok}</div>
+            </div>
+        );
+    }
+
     return (
-        <div className={styles.noticeBox}>
-            <span>{translate(notice, notice)}</span>
-            <button className={styles.action} onClick={() => trigger(mod.id, "DismissDisconnectNotice")}>{translate("CS2M.UI.Moderation.OK")}</button>
+        <div className={place === "below" ? `${styles.noticeBox} ${styles.noticeBelow}` : styles.noticeBox}>
+            <span>{text}</span>
+            {ok}
         </div>
     );
 }
