@@ -208,7 +208,8 @@ namespace CS2M.Helpers
             // See GameManager::Save
             while (_saveGameSystem.Enabled)
             {
-                // TODO: Sleep?
+                // another save is running, and it needs the main thread to finish
+                await Task.Yield();
             }
 
             var watch = new Stopwatch();
@@ -218,25 +219,30 @@ namespace CS2M.Helpers
             bool autoSaveEnabled = SharedSettings.instance.general.autoSave;
             SharedSettings.instance.general.autoSave = false;
 
-            // Cleanup memory
-            Resources.UnloadUnusedAssets();
-            GC.Collect();
+            try
+            {
+                // Cleanup memory
+                Resources.UnloadUnusedAssets();
+                GC.Collect();
 
-            Log.Debug($"[SaveGame] GC took {watch.ElapsedMilliseconds}ms");
-            watch.Restart();
+                Log.Debug($"[SaveGame] GC took {watch.ElapsedMilliseconds}ms");
+                watch.Restart();
 
-            // Save game to packet stream
-            var stream = new SlicedPacketStream(sliceLength);
-            _saveGameSystem.stream = stream;
-            _saveGameSystem.context = new Context(Purpose.SaveGame, Version.current, Hash128.Empty);
-            await _saveGameSystem.RunOnce();
-            stream.Flush();
+                // Save game to packet stream
+                var stream = new SlicedPacketStream(sliceLength);
+                _saveGameSystem.stream = stream;
+                _saveGameSystem.context = new Context(Purpose.SaveGame, Version.current, Hash128.Empty);
+                await _saveGameSystem.RunOnce();
+                stream.Flush();
 
-            Log.Debug($"[SaveGame] Save took {watch.ElapsedMilliseconds}ms");
-
-            // Re-enable autosave if needed
-            SharedSettings.instance.general.autoSave = autoSaveEnabled;
-            return stream;
+                Log.Debug($"[SaveGame] Save took {watch.ElapsedMilliseconds}ms");
+                return stream;
+            }
+            finally
+            {
+                // Re-enable autosave if needed
+                SharedSettings.instance.general.autoSave = autoSaveEnabled;
+            }
         }
 
         public async Task<bool> LoadGame(SlicedPacketStream data)
