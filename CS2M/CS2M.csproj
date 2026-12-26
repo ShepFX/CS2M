@@ -97,6 +97,8 @@
         <Content Include="..\lang\*" LinkBase="lang">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
+        <!--Also in the assembly, for ModTranslations. The names look like cultures, but must not become satellite assemblies-->
+        <EmbeddedResource Include="..\lang\*.json" LogicalName="CS2M.lang.%(Filename).json" WithCulture="false"/>
     </ItemGroup>
 
     <ItemGroup>

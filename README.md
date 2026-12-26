@@ -22,6 +22,8 @@ Other Cities Skylines 2 mods that are required for CS2M to function properly:
 
 - [I18n EveryWhere](https://mods.paradoxplaza.com/mods/75426/Windows)
 
+CS2M also loads its own texts from `lang/`, so its menus have labels when I18n EveryWhere is missing or not working.
+
 ## How multiplayer works
 
 One player hosts and the others join. The host's game is the authority for the city:
