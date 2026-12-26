@@ -11,7 +11,7 @@ namespace CS2M.BaseGame.Systems
     ///     Keeps the local camera on what another player sees (their position, angle and zoom, which come with
     ///     their cursor). Ends when the local player moves the camera, opens a menu or another camera (photo mode,
     ///     following a citizen), or when the other player leaves.
-    ///     Runs right after CursorSystem; the game's camera then applies the pose later in the same frame.
+    ///     Runs just before the game's CameraUpdateSystem, which clamps the pose and applies it in the same frame.
     /// </summary>
     public partial class CameraFollowSystem : GameSystemBase
     {
@@ -26,8 +26,9 @@ namespace CS2M.BaseGame.Systems
         private CameraUpdateSystem _cameraUpdateSystem;
         // the player the camera is on now; Following is only the wish until the next update
         private int _current = Nobody;
-        // the camera whose input is switched off while following
+        // the camera whose edge scrolling is switched off while following, and what it was before
         private CameraController _held;
+        private bool _edgeScrolling;
 
         public static void Follow(int playerId) =>
             Following = CursorSystem.Remote.ContainsKey(playerId) ? playerId : Nobody;
@@ -103,9 +104,11 @@ namespace CS2M.BaseGame.Systems
 
             if (_held == null)
             {
-                // the mouse at the screen edge must not pull the camera away; Moved() still sees the keys
+                // the mouse at the screen edge must not pull the camera away. The camera's inputEnabled does
+                // nothing in the game, so real input ends the following instead (Moved).
                 _held = camera;
-                camera.inputEnabled = false;
+                _edgeScrolling = camera.edgeScrolling;
+                camera.edgeScrolling = false;
             }
 
             _current = Following;
@@ -132,7 +135,7 @@ namespace CS2M.BaseGame.Systems
             _current = Nobody;
             if (_held != null)
             {
-                _held.inputEnabled = true;
+                _held.edgeScrolling = _edgeScrolling;
             }
 
             _held = null;
