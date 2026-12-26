@@ -97,6 +97,7 @@ namespace CS2M
             // The host decides building spawns, level-ups, abandonment and money; joiners copy it
             updateSystem.UpdateAfter<HostAuthoritySystem, NetworkingSystem>(SystemUpdatePhase.PreSimulation);
             updateSystem.UpdateBefore<SpawnCaptureSystem, GenerateObjectsSystem>(SystemUpdatePhase.Modification1);
+            updateSystem.UpdateAt<GrownRemovalSystem>(SystemUpdatePhase.ModificationEnd);
             updateSystem.UpdateBefore<ChargeCaptureSystem, ToolApplySystem>(SystemUpdatePhase.ApplyTool);
             // Roads as applied: what the click created and removed, then the zoning of the new blocks
             updateSystem.UpdateBefore<NetApplyMarkerSystem, ApplyNetSystem>(SystemUpdatePhase.ApplyTool);

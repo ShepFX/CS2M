@@ -113,6 +113,34 @@ namespace CS2M.BaseGame
             return netRef.Kind == 1 ? NearestNode(em, netTree, a, out entity) : NearestEdge(em, netTree, a, V3(netRef.B), out entity);
         }
 
+        /// <summary>
+        ///     Finds a building as <see cref="Resolve" /> does. A grown building is also found by its place alone:
+        ///     only one fits on a plot, and its prefab changes at slightly different times when it levels up.
+        /// </summary>
+        public static bool ResolveBuilding(EntityManager em, NetRef netRef, out Entity entity, PrefabSystem prefabSystem)
+        {
+            if (Resolve(em, netRef, out entity, prefabSystem) && entity != Entity.Null)
+            {
+                return true;
+            }
+
+            Game.Objects.SearchSystem objects = em.World?.GetExistingSystemManaged<Game.Objects.SearchSystem>();
+            if (objects == null || netRef == null || netRef.Kind != 3 || !Inbound.InMap(netRef.A))
+            {
+                return false;
+            }
+
+            NativeQuadTree<Entity, QuadTreeBoundsXZ> tree = objects.GetStaticSearchTree(true, out JobHandle deps);
+            deps.Complete();
+            return NearestObject(em, tree, Entity.Null, V3(netRef.A), out entity);
+        }
+
+        /// <summary>
+        ///     Whether this is the prefab of a building that grows in a zone by itself.
+        /// </summary>
+        public static bool IsGrown(EntityManager em, Entity prefab) =>
+            em.HasComponent<SpawnableBuildingData>(prefab) && !em.HasComponent<SignatureBuildingData>(prefab);
+
         // ---------- search tree lookups ----------
 
         private struct Collector : INativeQuadTreeIterator<Entity, QuadTreeBoundsXZ>, IUnsafeQuadTreeIterator<Entity, QuadTreeBoundsXZ>
@@ -146,6 +174,7 @@ namespace CS2M.BaseGame
         private static bool Live(EntityManager em, Entity entity) =>
             em.Exists(entity) && !em.HasComponent<Temp>(entity) && !em.HasComponent<Deleted>(entity);
 
+        // Entity.Null as the prefab: any grown building
         private static bool NearestObject(EntityManager em, NativeQuadTree<Entity, QuadTreeBoundsXZ> tree, Entity prefab, float3 a, out Entity entity)
         {
             entity = Entity.Null;
@@ -158,7 +187,7 @@ namespace CS2M.BaseGame
                     Entity candidate = found[i];
                     if (!Live(em, candidate) || !em.HasComponent<PrefabRef>(candidate) ||
                         !em.HasComponent<Game.Objects.Transform>(candidate) ||
-                        em.GetComponentData<PrefabRef>(candidate).m_Prefab != prefab)
+                        !Fits(em, em.GetComponentData<PrefabRef>(candidate).m_Prefab, prefab))
                     {
                         continue;
                     }
@@ -178,6 +207,9 @@ namespace CS2M.BaseGame
 
             return entity != Entity.Null;
         }
+
+        private static bool Fits(EntityManager em, Entity candidate, Entity wanted) =>
+            wanted == Entity.Null ? IsGrown(em, candidate) : candidate == wanted;
 
         private static bool NearestNode(EntityManager em, NativeQuadTree<Entity, QuadTreeBoundsXZ> tree, float3 a, out Entity entity)
         {

@@ -65,4 +65,21 @@ namespace CS2M.BaseGame.Commands
         public AreaKey[] Districts { get; set; }
         public int[] Indices { get; set; }
     }
+
+    /// <summary>
+    ///     The random name of one street: any road segment of it, and its name indices.
+    /// </summary>
+    public class StreetName
+    {
+        public NetRef Segment { get; set; }
+        public int[] Indices { get; set; }
+    }
+
+    /// <summary>
+    ///     The host's random street names, as with districts. Sent by: StreetNameSyncSystem (host only).
+    /// </summary>
+    public class StreetNamesCommand : CommandBase
+    {
+        public StreetName[] Streets { get; set; }
+    }
 }

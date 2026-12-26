@@ -5,8 +5,8 @@ using Game.Tools;
 namespace CS2M.BaseGame.Features
 {
     /// <summary>
-    ///     Areas drawn with the area tool (districts, surfaces, parking and extractor areas) and city/district
-    ///     policies.
+    ///     Areas drawn with the area tool (districts, surfaces, parking and extractor areas) city/district
+    ///     policies, and the random names of districts and streets.
     /// </summary>
     public static class AreasPoliciesFeature
     {
@@ -18,6 +18,7 @@ namespace CS2M.BaseGame.Features
             updateSystem.UpdateAfter<PolicySyncSystem, HostAuthoritySystem>(SystemUpdatePhase.PreSimulation);
             // after areas are applied, so a new district exists before its name index arrives
             updateSystem.UpdateAfter<DistrictNameSyncSystem, AreaApplySystem>(SystemUpdatePhase.PreSimulation);
+            updateSystem.UpdateAfter<StreetNameSyncSystem, HostAuthoritySystem>(SystemUpdatePhase.PreSimulation);
         }
     }
 }

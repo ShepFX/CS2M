@@ -3,7 +3,26 @@ using CS2M.API.Commands;
 namespace CS2M.BaseGame.Commands
 {
     /// <summary>
-    ///     A growable building the host's zone spawner placed. Sent by: SpawnCaptureSystem (host only).
+    ///     A growable building the host's zone spawner placed, followed by the parts that belong to it: its lot's
+    ///     surfaces and its paths. Without the paths nobody can walk to the building.
+    ///     Sent by: SpawnCaptureSystem (host only).
+    /// </summary>
+    public class GrowCommand : CommandBase
+    {
+        public DefinitionData[] Definitions { get; set; }
+    }
+
+    /// <summary>
+    ///     A growable building that is gone on the host: condemned, burnt down, cleared after being abandoned...
+    ///     Sent by: GrownRemovalSystem (host only).
+    /// </summary>
+    public class GrownRemovedCommand : CommandBase
+    {
+        public NetRef[] Buildings { get; set; }
+    }
+
+    /// <summary>
+    ///     How an object is placed (ObjectDefinition), as a part of <see cref="DefinitionData" />.
     /// </summary>
     public class SpawnCommand : CommandBase
     {
@@ -32,7 +51,8 @@ namespace CS2M.BaseGame.Commands
     }
 
     /// <summary>
-    ///     The host's upkeep system chose a level-up: the building starts becoming NewPrefab.
+    ///     The host's upkeep system chose a level-up: the building starts becoming NewPrefab. Without a NewPrefab
+    ///     it's a new building under construction, which each game would otherwise build at its own random speed.
     ///     Sent by: HostAuthoritySystem (host only).
     /// </summary>
     public class LevelUpCommand : CommandBase

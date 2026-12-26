@@ -16,7 +16,7 @@ namespace CS2M.BaseGame.Systems
 {
     /// <summary>
     ///     The host decides what the city's simulation does to buildings and money; joiners copy it.
-    ///     On joiners the zone spawner and the upkeep system (level-ups, abandonment) are switched off.
+    ///     On joiners the systems that grow, level up, abandon, burn or clear buildings by chance are switched off.
     /// </summary>
     public partial class HostAuthoritySystem : GameSystemBase
     {
@@ -31,11 +31,12 @@ namespace CS2M.BaseGame.Systems
         /// </summary>
         private const long MaxCharge = 50000000;
 
-        private ZoneSpawnSystem _zoneSpawnSystem;
-        private BuildingUpkeepSystem _buildingUpkeepSystem;
+        // a building the host sent something about can still be on its way into the city
+        private const float WaitForBuilding = 10f;
+
+        private GameSystemBase[] _hostDecides;
         private CitySystem _citySystem;
         private PrefabSystem _prefabSystem;
-        private EntityArchetype _spawnArchetype;
 
         private bool _disabledHere;
         private float _lastMoneySend;
@@ -45,6 +46,8 @@ namespace CS2M.BaseGame.Systems
         private EntityQuery _abandoned;
         private readonly HashSet<Entity> _sentLevelUps = new HashSet<Entity>();
         private readonly HashSet<Entity> _sentAbandoned = new HashSet<Entity>();
+        private readonly HashSet<Entity> _sentConstruction = new HashSet<Entity>();
+        private readonly List<KeyValuePair<float, LevelUpCommand>> _waiting = new List<KeyValuePair<float, LevelUpCommand>>();
 
         // host: what each joiner has been charged so far this session, net of refunds. A refund (a negative
         // charge, e.g. bulldozing something just built) is only given back out of that, so a joiner can never
@@ -54,16 +57,16 @@ namespace CS2M.BaseGame.Systems
         protected override void OnCreate()
         {
             base.OnCreate();
-            _zoneSpawnSystem = World.GetOrCreateSystemManaged<ZoneSpawnSystem>();
-            _buildingUpkeepSystem = World.GetOrCreateSystemManaged<BuildingUpkeepSystem>();
+            _hostDecides = new GameSystemBase[]
+            {
+                World.GetOrCreateSystemManaged<ZoneSpawnSystem>(),
+                World.GetOrCreateSystemManaged<BuildingUpkeepSystem>(),
+                World.GetOrCreateSystemManaged<CondemnedBuildingSystem>(),
+                World.GetOrCreateSystemManaged<DestroyAbandonedSystem>(),
+                World.GetOrCreateSystemManaged<FireHazardSystem>()
+            };
             _citySystem = World.GetOrCreateSystemManaged<CitySystem>();
             _prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
-            // same archetype as ZoneSpawnSystem's definitions: created Deleted, built this frame
-            _spawnArchetype = EntityManager.CreateArchetype(
-                ComponentType.ReadWrite<CreationDefinition>(),
-                ComponentType.ReadWrite<ObjectDefinition>(),
-                ComponentType.ReadWrite<Updated>(),
-                ComponentType.ReadWrite<Deleted>());
             _levelUps = GetEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<UnderConstruction>() },
@@ -84,6 +87,8 @@ namespace CS2M.BaseGame.Systems
             {
                 _sentLevelUps.Clear();
                 _sentAbandoned.Clear();
+                _sentConstruction.Clear();
+                _waiting.Clear();
                 _charged.Clear();
                 return;
             }
@@ -97,6 +102,7 @@ namespace CS2M.BaseGame.Systems
                 }
             }
 
+            RetryWaiting();
             while (Pending.TryDequeue(out CommandBase command))
             {
                 try
@@ -104,11 +110,19 @@ namespace CS2M.BaseGame.Systems
                     // the handlers already refuse these from the wrong side; the role checks here are a second layer
                     switch (command)
                     {
-                        case SpawnCommand spawn when role == MultiplayerRole.Client:
-                            ApplySpawn(spawn);
+                        case GrowCommand grow when role == MultiplayerRole.Client:
+                            ApplyGrow(grow);
+                            break;
+                        case GrownRemovedCommand removed when role == MultiplayerRole.Client:
+                            ApplyRemoved(removed);
                             break;
                         case LevelUpCommand levelUp when role == MultiplayerRole.Client:
-                            ApplyLevelUp(levelUp);
+                            if (!ApplyLevelUp(levelUp))
+                            {
+                                _waiting.Add(new KeyValuePair<float, LevelUpCommand>(
+                                    UnityEngine.Time.realtimeSinceStartup + WaitForBuilding, levelUp));
+                            }
+
                             break;
                         case AbandonCommand abandon when role == MultiplayerRole.Client:
                             ApplyAbandon(abandon);
@@ -132,15 +146,21 @@ namespace CS2M.BaseGame.Systems
         {
             if (!enabled && !_disabledHere)
             {
-                _zoneSpawnSystem.Enabled = false;
-                _buildingUpkeepSystem.Enabled = false;
+                foreach (GameSystemBase system in _hostDecides)
+                {
+                    system.Enabled = false;
+                }
+
                 _disabledHere = true;
-                BaseGameLog.Info("Joined as a client: building spawns and upkeep now come from the host");
+                BaseGameLog.Info("Joined as a client: what happens to buildings now comes from the host");
             }
             else if (enabled && _disabledHere)
             {
-                _zoneSpawnSystem.Enabled = true;
-                _buildingUpkeepSystem.Enabled = true;
+                foreach (GameSystemBase system in _hostDecides)
+                {
+                    system.Enabled = true;
+                }
+
                 _disabledHere = false;
             }
         }
@@ -249,6 +269,19 @@ namespace CS2M.BaseGame.Systems
                     UnderConstruction construction = EntityManager.GetComponentData<UnderConstruction>(entity);
                     if (construction.m_NewPrefab == Entity.Null)
                     {
+                        // a new building: its speed is random, so the joiners need the host's
+                        if (construction.m_Speed != 0 && _sentConstruction.Add(entity))
+                        {
+                            NetRef started = NetRefs.Describe(EntityManager, entity, _prefabSystem);
+                            if (started.Kind == 3)
+                            {
+                                Command.SendToAll?.Invoke(new LevelUpCommand
+                                {
+                                    Building = started, Progress = construction.m_Progress, Speed = construction.m_Speed
+                                });
+                            }
+                        }
+
                         continue;
                     }
 
@@ -274,6 +307,7 @@ namespace CS2M.BaseGame.Systems
                 }
 
                 _sentLevelUps.IntersectWith(current);
+                _sentConstruction.IntersectWith(entities.ToArray());
             }
 
             using (NativeArray<Entity> entities = _abandoned.ToEntityArray(Allocator.Temp))
@@ -305,57 +339,85 @@ namespace CS2M.BaseGame.Systems
 
         // ---------- applying the host's decisions (joiners) ----------
 
-        private void ApplySpawn(SpawnCommand spawn)
+        /// <summary>
+        ///     Queues the building and its parts together: the game connects them only when it builds them in one go.
+        /// </summary>
+        private void ApplyGrow(GrowCommand grow)
         {
-            Entity prefab = PrefabLookup.Find(EntityManager, _prefabSystem, spawn.Prefab);
-            if (prefab == Entity.Null || !EntityManager.HasComponent<BuildingData>(prefab))
-            {
-                Inbound.Warn("spawn-prefab", $"Spawn received with an unknown prefab {spawn.Prefab}");
-                return;
-            }
-
-            NetRefs.Resolve(EntityManager, spawn.Attached, out Entity attached, _prefabSystem);
-            var definition = new CreationDefinition
-            {
-                m_Prefab = prefab,
-                m_Attached = attached,
-                m_Flags = (CreationFlags)spawn.CreationFlags,
-                m_RandomSeed = spawn.RandomSeed
-            };
-            var objectDefinition = new ObjectDefinition
-            {
-                m_Position = NetRefs.V3(spawn.Position),
-                m_LocalPosition = NetRefs.V3(spawn.LocalPosition),
-                m_Scale = NetRefs.V3(spawn.Scale),
-                m_Rotation = Definitions.Q(spawn.Rotation),
-                m_LocalRotation = Definitions.Q(spawn.LocalRotation),
-                m_Elevation = spawn.Elevation,
-                m_Intensity = spawn.Intensity,
-                m_Age = spawn.Age,
-                m_IsDecoration = spawn.IsDecoration,
-                m_ParentMesh = spawn.ParentMesh,
-                m_GroupIndex = spawn.GroupIndex,
-                m_Probability = spawn.Probability,
-                m_PrefabSubIndex = spawn.PrefabSubIndex
-            };
-
             var buffer = new EntityCommandBuffer(Allocator.Temp);
-            Entity entity = buffer.CreateEntity(_spawnArchetype);
-            buffer.SetComponent(entity, definition);
-            buffer.SetComponent(entity, objectDefinition);
-            buffer.Playback(EntityManager);
-            buffer.Dispose();
+            try
+            {
+                if (!Definitions.Create(EntityManager, _prefabSystem, buffer, grow.Definitions[0]))
+                {
+                    return;
+                }
+
+                for (int i = 1; i < grow.Definitions.Length; i++)
+                {
+                    Definitions.Create(EntityManager, _prefabSystem, buffer, grow.Definitions[i]);
+                }
+
+                buffer.Playback(EntityManager);
+            }
+            finally
+            {
+                buffer.Dispose();
+            }
         }
 
-        private void ApplyLevelUp(LevelUpCommand levelUp)
+        private void ApplyRemoved(GrownRemovedCommand removed)
         {
-            Entity newPrefab = PrefabLookup.Find(EntityManager, _prefabSystem, levelUp.NewPrefab);
-            if (newPrefab == Entity.Null || !EntityManager.HasComponent<BuildingData>(newPrefab) ||
-                !NetRefs.Resolve(EntityManager, levelUp.Building, out Entity building, _prefabSystem) ||
-                building == Entity.Null || !EntityManager.HasComponent<Building>(building))
+            foreach (NetRef target in removed.Buildings)
             {
-                Inbound.Warn("levelup-missing", $"Level-up for a building that isn't here ({levelUp.Building?.Prefab})");
-                return;
+                // often gone already, when a player bulldozed it
+                if (NetRefs.ResolveBuilding(EntityManager, target, out Entity building, _prefabSystem) &&
+                    EntityManager.HasComponent<Building>(building))
+                {
+                    EntityManager.AddComponent<Deleted>(building);
+                }
+            }
+        }
+
+        private void RetryWaiting()
+        {
+            for (int i = _waiting.Count - 1; i >= 0; i--)
+            {
+                bool applied = ApplyLevelUp(_waiting[i].Value);
+                if (!applied && UnityEngine.Time.realtimeSinceStartup < _waiting[i].Key)
+                {
+                    continue;
+                }
+
+                if (!applied)
+                {
+                    Inbound.Warn("levelup-missing",
+                        $"Construction or level-up for a building that isn't here ({_waiting[i].Value.Building.Prefab})");
+                }
+
+                _waiting.RemoveAt(i);
+            }
+        }
+
+        /// <summary>
+        ///     False when the building isn't here (yet).
+        /// </summary>
+        private bool ApplyLevelUp(LevelUpCommand levelUp)
+        {
+            if (!NetRefs.ResolveBuilding(EntityManager, levelUp.Building, out Entity building, _prefabSystem) ||
+                !EntityManager.HasComponent<Building>(building))
+            {
+                return false;
+            }
+
+            Entity newPrefab = Entity.Null;
+            if (!string.IsNullOrEmpty(levelUp.NewPrefab))
+            {
+                newPrefab = PrefabLookup.Find(EntityManager, _prefabSystem, levelUp.NewPrefab);
+                if (newPrefab == Entity.Null || !EntityManager.HasComponent<BuildingData>(newPrefab))
+                {
+                    Inbound.Warn("levelup-prefab", $"Level-up received with an unknown prefab {levelUp.NewPrefab}");
+                    return true;
+                }
             }
 
             var construction = new UnderConstruction
@@ -366,16 +428,18 @@ namespace CS2M.BaseGame.Systems
             {
                 EntityManager.SetComponentData(building, construction);
             }
-            else
+            else if (newPrefab != Entity.Null)
             {
                 EntityManager.AddComponentData(building, construction);
             }
+
+            return true;
         }
 
         private void ApplyAbandon(AbandonCommand abandon)
         {
-            if (!NetRefs.Resolve(EntityManager, abandon.Building, out Entity building, _prefabSystem) ||
-                building == Entity.Null || !EntityManager.HasComponent<Building>(building) ||
+            if (!NetRefs.ResolveBuilding(EntityManager, abandon.Building, out Entity building, _prefabSystem) ||
+                !EntityManager.HasComponent<Building>(building) ||
                 EntityManager.HasComponent<Abandoned>(building))
             {
                 return;

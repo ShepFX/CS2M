@@ -9,4 +9,11 @@ namespace CS2M.BaseGame.Injections
         protected override bool Validate(DistrictNamesCommand command) => CommandValidation.Validate(command);
         protected override void Apply(DistrictNamesCommand command) => DistrictNameSyncSystem.Pending.Enqueue(command);
     }
+
+    // host to joiners only
+    public class StreetNamesHandler : GuardedHandler<StreetNamesCommand>
+    {
+        protected override bool Validate(StreetNamesCommand command) => CommandValidation.Validate(command);
+        protected override void Apply(StreetNamesCommand command) => StreetNameSyncSystem.Pending.Enqueue(command);
+    }
 }

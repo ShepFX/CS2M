@@ -56,8 +56,8 @@ One player hosts and the others join. The host's game is the authority for the c
   commands, and rebuilt by the other games. A joiner's command goes to the host, which checks who sent it
   and validates it before applying it and relaying it to the other joiners. Command types a joiner may send are
   listed in `CS2M/Networking/CommandPolicy.cs`; every other type only travels from the host to joiners.
-- **Simulation.** What the simulation decides stays with the host: buildings that grow, level up or are
-  abandoned, money, taxes, budgets, map tiles and progression (XP, milestones, development tree, loans). Joiners
+- **Simulation.** What the simulation decides stays with the host: buildings that grow, level up, are abandoned,
+  burn down or are cleared away, street and district names, money, taxes, budgets, map tiles and progression (XP, milestones, development tree, loans). Joiners
   copy the host's values, and see the host's population, happiness and demand bars.
 - **Reconnecting.** When a joiner loses the connection (a timeout, not a kick or the host stopping), the mod joins
   again by itself: up to five attempts over about two minutes, with a **Cancel** button. The host's city is

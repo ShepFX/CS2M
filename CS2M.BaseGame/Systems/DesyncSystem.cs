@@ -336,7 +336,7 @@ namespace CS2M.BaseGame.Systems
                 return bucket;
             }
 
-            if (EntityManager.HasComponent<SpawnableBuildingData>(prefab) && !EntityManager.HasComponent<SignatureBuildingData>(prefab))
+            if (NetRefs.IsGrown(EntityManager, prefab))
             {
                 // by zone type: a building changes its prefab when it levels up, at slightly different times in each game
                 Entity zone = EntityManager.GetComponentData<SpawnableBuildingData>(prefab).m_ZonePrefab;

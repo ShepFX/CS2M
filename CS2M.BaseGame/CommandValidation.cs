@@ -110,12 +110,33 @@ namespace CS2M.BaseGame
             return true;
         }
 
-        public static bool Validate(SpawnCommand c) =>
-            !string.IsNullOrEmpty(c.Prefab) && Inbound.PrefabName(c.Prefab) && Inbound.Ref(c.Attached) && Object(c);
+        public static bool Validate(StreetNamesCommand c)
+        {
+            c.Streets = Inbound.Filter(c.Streets, Inbound.MaxListEntries,
+                s => s.Segment != null && s.Segment.Kind == 2 && Inbound.Ref(s.Segment) && s.Indices != null &&
+                     s.Indices.Length > 0 && s.Indices.Length <= 16 && Array.TrueForAll(s.Indices, i => i >= 0),
+                "Street names");
+            return c.Streets != null;
+        }
+
+        /// <summary>The building itself comes first, with its position; the rest are its parts.</summary>
+        public static bool Validate(GrowCommand c)
+        {
+            c.Definitions = Inbound.Filter(c.Definitions, Inbound.MaxDefinitionsPerCommand,
+                d => !d.HadOriginal && !string.IsNullOrEmpty(d.Prefab) && Definition(d), "Grown building parts");
+            return c.Definitions != null && c.Definitions.Length > 0 && c.Definitions[0].Object != null &&
+                   !c.Definitions[0].HasOwnerDefinition;
+        }
+
+        public static bool Validate(GrownRemovedCommand c)
+        {
+            c.Buildings = Inbound.Filter(c.Buildings, Inbound.MaxRefsPerCommand, r => r.Kind == 3 && Inbound.Ref(r), "Removed buildings");
+            return c.Buildings != null;
+        }
 
         public static bool Validate(LevelUpCommand c) =>
             c.Building != null && c.Building.Kind == 3 && Inbound.Ref(c.Building) &&
-            !string.IsNullOrEmpty(c.NewPrefab) && Inbound.PrefabName(c.NewPrefab);
+            Inbound.PrefabName(c.NewPrefab);
 
         public static bool Validate(AbandonCommand c) => c.Building != null && c.Building.Kind == 3 && Inbound.Ref(c.Building);
 
