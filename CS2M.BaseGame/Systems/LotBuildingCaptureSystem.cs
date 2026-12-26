@@ -87,21 +87,34 @@ namespace CS2M.BaseGame.Systems
             {
                 foreach (Entity building in buildings)
                 {
-                    var definitions = new List<DefinitionData>();
-                    DefinitionData main = DescribeBuilding(building, out string ownerPrefab, out Game.Objects.Transform transform);
-                    if (main == null)
+                    List<DefinitionData> definitions = Describe(building);
+                    if (definitions == null)
                     {
                         continue;
                     }
 
-                    definitions.Add(main);
-                    AddAreas(building, ownerPrefab, transform, definitions);
-                    AddSubNets(building, ownerPrefab, transform, definitions);
                     Command.SendToAll(new PlaceCommand { Definitions = definitions.ToArray() });
                     SentThisFrame = true;
-                    BaseGameLog.Info($"Placement sent (lot building): {main.Prefab} with {definitions.Count - 1} part(s)");
+                    BaseGameLog.Info($"Placement sent (lot building): {definitions[0].Prefab} with {definitions.Count - 1} part(s)");
                 }
             }
+        }
+
+        /// <summary>
+        ///     A finished building and the areas and networks that belong to it, or null when it can't be described.
+        /// </summary>
+        internal List<DefinitionData> Describe(Entity building)
+        {
+            DefinitionData main = DescribeBuilding(building, out string prefab, out Game.Objects.Transform transform);
+            if (main == null)
+            {
+                return null;
+            }
+
+            var definitions = new List<DefinitionData> { main };
+            AddAreas(building, prefab, transform, definitions);
+            AddSubNets(building, prefab, transform, definitions);
+            return definitions;
         }
 
         private DefinitionData DescribeBuilding(Entity building, out string prefab, out Game.Objects.Transform transform)
@@ -210,6 +223,12 @@ namespace CS2M.BaseGame.Systems
 
             foreach (Entity net in list)
             {
+                if (EntityManager.HasComponent<Standalone>(net) && EntityManager.HasComponent<Node>(net))
+                {
+                    AddConnector(net, ownerPrefab, transform, definitions);
+                    continue;
+                }
+
                 if (!EntityManager.Exists(net) || !EntityManager.HasComponent<Edge>(net) || !EntityManager.HasComponent<Curve>(net))
                 {
                     continue;
@@ -236,8 +255,49 @@ namespace CS2M.BaseGame.Systems
                     Start = End(edge.m_Start, MathUtils.StartTangent(b), 0f, CoursePosFlags.IsFirst),
                     End = End(edge.m_End, MathUtils.EndTangent(b), 1f, CoursePosFlags.IsLast)
                 };
+                if (EntityManager.HasComponent<Upgraded>(net))
+                {
+                    CompositionFlags flags = EntityManager.GetComponentData<Upgraded>(net).m_Flags;
+                    data.Upgrades = new[] { (uint)flags.m_General, (uint)flags.m_Left, (uint)flags.m_Right };
+                }
+
                 definitions.Add(data);
             }
+        }
+
+        /// <summary>
+        ///     A pipe or power connection of the building: a junction without a segment, which the game makes from a
+        ///     network of no length.
+        /// </summary>
+        private void AddConnector(Entity node, string ownerPrefab, Game.Objects.Transform transform, List<DefinitionData> definitions)
+        {
+            string prefab = PrefabLookup.Name(_prefabSystem, EntityManager.GetComponentData<PrefabRef>(node).m_Prefab);
+            if (prefab == null)
+            {
+                return;
+            }
+
+            float3 p = EntityManager.GetComponentData<Node>(node).m_Position;
+            float2 elevation = EntityManager.HasComponent<Game.Net.Elevation>(node)
+                ? EntityManager.GetComponentData<Game.Net.Elevation>(node).m_Elevation
+                : float2.zero;
+            DefinitionData data = Owned(prefab, ownerPrefab, transform);
+            const CoursePosFlags flags = CoursePosFlags.IsFirst | CoursePosFlags.IsLast;
+            float3 forward = math.forward(transform.m_Rotation);
+            data.Course = new NetCourseData
+            {
+                Curve = new[] { p.x, p.y, p.z, p.x, p.y, p.z, p.x, p.y, p.z, p.x, p.y, p.z },
+                Elevation = new[] { elevation.x, elevation.y },
+                Length = 0f,
+                FixedIndex = -1,
+                Start = End(node, forward, 0f, flags),
+                End = End(node, forward, 1f, flags)
+            };
+            data.Course.Start.Elevation = new[] { elevation.x, elevation.y };
+            data.Course.End.Elevation = new[] { elevation.x, elevation.y };
+            // the game keeps an elevation of exactly 0 only for a net on a mesh
+            data.Course.Start.ParentMesh = data.Course.End.ParentMesh = EntityManager.HasComponent<Game.Net.Elevation>(node) ? 0 : -1;
+            definitions.Add(data);
         }
 
         private CoursePosData End(Entity node, float3 tangent, float delta, CoursePosFlags flags)

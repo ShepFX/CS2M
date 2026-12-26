@@ -202,7 +202,7 @@ namespace CS2M.BaseGame.Systems
             BaseGameLog.Info($"Road upgrades sent: {edges.Count} segment(s), {nodes.Count} junction(s) changed in place");
         }
 
-        private EdgeUpgradeData DescribeEdge(Entity entity, CS2M.BaseGame.Commands.NetRef before)
+        internal EdgeUpgradeData DescribeEdge(Entity entity, CS2M.BaseGame.Commands.NetRef before)
         {
             string prefab = PrefabLookup.Name(_prefabSystem, EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab);
             if (prefab == null || !EntityManager.HasComponent<Curve>(entity))

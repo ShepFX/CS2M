@@ -85,7 +85,11 @@ namespace CS2M.Test
         public void EveryCommandThatChangesTheCityNeedsAPermission()
         {
             // these don't change it, or are only sent by the host (CommandPolicy refuses them from a joiner)
-            var free = new HashSet<Type> { typeof(CursorCommand), typeof(PingCommand), typeof(DesyncReportCommand) };
+            var free = new HashSet<Type>
+            {
+                typeof(CursorCommand), typeof(PingCommand), typeof(DesyncReportCommand), typeof(RepairRequestCommand),
+                typeof(RepairPartsRequestCommand)
+            };
             List<Type> commands = LoadableTypes(typeof(RoadCommand).Assembly)
                 .Where(type => typeof(CommandBase).IsAssignableFrom(type) && !type.IsAbstract && CommandPolicy.IsJoinerCommand(type))
                 .ToList();

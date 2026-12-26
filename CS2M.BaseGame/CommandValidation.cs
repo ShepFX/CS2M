@@ -302,6 +302,43 @@ namespace CS2M.BaseGame
             return true;
         }
 
+        public static bool Validate(RepairRequestCommand c) =>
+            c.Buckets != null && c.Buckets.Length > 0 && c.Buckets.Length <= CityFingerprint.Size &&
+            Array.TrueForAll(c.Buckets, b => b >= 0 && b < CityFingerprint.Size);
+
+        public static bool Validate(RepairPartsRequestCommand c) =>
+            c.Items != null && c.Items.Length > 0 && c.Items.Length <= CityRepairSystem.MaxItems && Array.TrueForAll(c.Items, i => i >= 0);
+
+        public static bool Validate(RepairListCommand c)
+        {
+            if (c.Names == null)
+            {
+                return true;
+            }
+
+            int count = c.Name?.Length ?? -1;
+            return count >= 0 && count <= CityRepairSystem.MaxListed && c.X?.Length == count && c.Z?.Length == count &&
+                   c.Size?.Length == count && Array.TrueForAll(c.Names, name => name != null && Inbound.PrefabName(name)) &&
+                   Array.TrueForAll(c.Name, name => name >= 0 && name < c.Names.Length) &&
+                   Array.TrueForAll(c.X, Inbound.Small) && Array.TrueForAll(c.Z, Inbound.Small) && Array.TrueForAll(c.Size, Inbound.Small);
+        }
+
+        public static bool Validate(RepairPartsCommand c)
+        {
+            const int max = CityRepairSystem.MaxItems;
+            c.Edges = Inbound.Filter(c.Edges, max, Edge, "Repaired road segments");
+            c.Upgrades = Inbound.Filter(c.Upgrades, max, EdgeUpgrade, "Repaired road upgrades");
+            c.Areas = Inbound.Filter(c.Areas, max, AreaData, "Repaired areas");
+            c.Buildings = Inbound.Filter(c.Buildings, max, building =>
+            {
+                building.Definitions = Inbound.Filter(building.Definitions, Inbound.MaxDefinitionsPerCommand,
+                    d => !d.HadOriginal && !string.IsNullOrEmpty(d.Prefab) && Definition(d), "Repaired building parts");
+                return building.Definitions != null && building.Definitions.Length > 0 && building.Definitions[0].Object != null &&
+                       !building.Definitions[0].HasOwnerDefinition;
+            }, "Repaired buildings");
+            return true;
+        }
+
         public static bool Validate(PopulationCommand c)
         {
             c.Population = Math.Max(0, c.Population);
@@ -353,14 +390,15 @@ namespace CS2M.BaseGame
         {
             c.DeletedEdges = Inbound.Filter(c.DeletedEdges, Inbound.MaxRefsPerCommand, r => Inbound.Ref(r, 2), "Removed road segments");
             c.DeletedNodes = Inbound.Filter(c.DeletedNodes, Inbound.MaxRefsPerCommand, r => Inbound.Ref(r, 1), "Removed junctions");
-            c.CreatedEdges = Inbound.Filter(c.CreatedEdges, Inbound.MaxRefsPerCommand,
-                e => !string.IsNullOrEmpty(e.Prefab) && Inbound.PrefabName(e.Prefab) && Inbound.Curve(e.Curve) &&
-                     Inbound.Vector(e.Elevation, 2) && Inbound.InMap(e.StartNode) && Inbound.InMap(e.EndNode) &&
-                     Inbound.Vector(e.StartElevation, 2) && Inbound.Vector(e.EndElevation, 2) &&
-                     Inbound.Ref(e.Owner, 3) && Inbound.Ref(e.StartOwner, 3) && Inbound.Ref(e.EndOwner, 3),
-                "New road segments");
+            c.CreatedEdges = Inbound.Filter(c.CreatedEdges, Inbound.MaxRefsPerCommand, Edge, "New road segments");
             return true;
         }
+
+        private static bool Edge(EdgeData e) =>
+            !string.IsNullOrEmpty(e.Prefab) && Inbound.PrefabName(e.Prefab) && Inbound.Curve(e.Curve) &&
+            Inbound.Vector(e.Elevation, 2) && Inbound.InMap(e.StartNode) && Inbound.InMap(e.EndNode) &&
+            Inbound.Vector(e.StartElevation, 2) && Inbound.Vector(e.EndElevation, 2) &&
+            Inbound.Ref(e.Owner, 3) && Inbound.Ref(e.StartOwner, 3) && Inbound.Ref(e.EndOwner, 3);
 
         public static bool Validate(PlaceCommand c)
         {
@@ -438,16 +476,17 @@ namespace CS2M.BaseGame
 
         public static bool Validate(RoadUpgradeCommand c)
         {
-            c.Edges = Inbound.Filter(c.Edges, Inbound.MaxRefsPerCommand,
-                e => e.Edge != null && e.Edge.Kind == 2 && Inbound.Ref(e.Edge) && Inbound.PrefabName(e.Prefab) &&
-                     Inbound.Curve(e.Curve) && Inbound.InMap(e.StartNode) && Inbound.OptionalVector(e.Elevation, 2) &&
-                     (e.SubReplacements == null || e.SubReplacements.Length <= Inbound.MaxSubReplacements),
-                "Road segment upgrades");
+            c.Edges = Inbound.Filter(c.Edges, Inbound.MaxRefsPerCommand, EdgeUpgrade, "Road segment upgrades");
             c.Nodes = Inbound.Filter(c.Nodes, Inbound.MaxRefsPerCommand,
                 n => n.Node != null && n.Node.Kind == 1 && Inbound.Ref(n.Node) && Inbound.PrefabName(n.Prefab),
                 "Junction upgrades");
             return true;
         }
+
+        private static bool EdgeUpgrade(EdgeUpgradeData e) =>
+            e.Edge != null && e.Edge.Kind == 2 && Inbound.Ref(e.Edge) && Inbound.PrefabName(e.Prefab) &&
+            Inbound.Curve(e.Curve) && Inbound.InMap(e.StartNode) && Inbound.OptionalVector(e.Elevation, 2) &&
+            (e.SubReplacements == null || e.SubReplacements.Length <= Inbound.MaxSubReplacements);
 
         public static bool Validate(SpeedCommand c)
         {

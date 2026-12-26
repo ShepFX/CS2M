@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace CS2M.BaseGame
 {
@@ -69,6 +70,8 @@ namespace CS2M.BaseGame
             return (int)kind * BucketsPerKind + (int)(hash % BucketsPerKind);
         }
 
+        public static FingerprintKind KindOf(int bucket) => (FingerprintKind)(bucket / BucketsPerKind);
+
         public void Add(int bucket, float x, float z)
         {
             Counts[bucket]++;
@@ -110,6 +113,23 @@ namespace CS2M.BaseGame
 
         /// <summary>Confirmed differences by <see cref="FingerprintKind" />.</summary>
         public int[] Drift { get; private set; } = new int[CityFingerprint.Kinds];
+
+        /// <summary>
+        ///     The buckets with confirmed differences, without a kind that is still within its allowance.
+        /// </summary>
+        public int[] DriftedBuckets()
+        {
+            var buckets = new List<int>();
+            for (int i = 0; i < CityFingerprint.Size; i++)
+            {
+                if (_failedRounds[i] >= RoundsToConfirm && Drift[i / CityFingerprint.BucketsPerKind] > 0)
+                {
+                    buckets.Add(i);
+                }
+            }
+
+            return buckets.ToArray();
+        }
 
         /// <summary>Whether a fingerprint from the host is being compared.</summary>
         public bool Comparing => _host != null;

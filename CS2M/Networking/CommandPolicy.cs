@@ -58,6 +58,8 @@ namespace CS2M.Networking
             typeof(TilePurchaseRequestCommand),
             typeof(ResyncRequestCommand),
             typeof(DesyncReportCommand),
+            typeof(RepairRequestCommand),
+            typeof(RepairPartsRequestCommand),
             // Presence
             typeof(CursorCommand),
             typeof(PingCommand),
