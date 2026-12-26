@@ -13,7 +13,7 @@ namespace CS2M.BaseGame
     ///         they come from a peer and must never relay them.
     ///     </para>
     ///     <para>
-    ///         Joiner requests (charges, loans, development tree and map tile purchases, desync reports) go from one joiner to the
+    ///         Joiner requests (charges, loans, development tree and map tile purchases, desync reports and repairs) go from one joiner to the
     ///         host, which checks and applies them. They are never relayed, and joiners ignore them.
     ///     </para>
     ///     The network layer can use <see cref="IsHostOnly" /> and <see cref="IsJoinerRequest" /> to drop these
@@ -39,7 +39,9 @@ namespace CS2M.BaseGame
             typeof(MapTilesCommand),
             typeof(HazardsCommand),
             typeof(DisastersCommand),
-            typeof(FingerprintCommand)
+            typeof(FingerprintCommand),
+            typeof(RepairListCommand),
+            typeof(RepairPartsCommand)
         };
 
         private static readonly HashSet<Type> JoinerRequests = new HashSet<Type>
@@ -48,7 +50,9 @@ namespace CS2M.BaseGame
             typeof(LoanRequestCommand),
             typeof(DevTreeRequestCommand),
             typeof(TilePurchaseRequestCommand),
-            typeof(DesyncReportCommand)
+            typeof(DesyncReportCommand),
+            typeof(RepairRequestCommand),
+            typeof(RepairPartsRequestCommand)
         };
 
         /// <summary>

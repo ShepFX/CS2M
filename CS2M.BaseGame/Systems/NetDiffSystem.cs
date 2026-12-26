@@ -157,7 +157,7 @@ namespace CS2M.BaseGame.Systems
             BaseGameLog.Info($"Roads sent: {created.Count} segment(s) created, {deletedEdges.Count} removed, {deletedNodes.Count} junction(s) removed");
         }
 
-        private EdgeData DescribeEdge(Entity entity)
+        internal EdgeData DescribeEdge(Entity entity)
         {
             string prefab = PrefabLookup.Name(_prefabSystem, EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab);
             if (prefab == null)
@@ -206,55 +206,63 @@ namespace CS2M.BaseGame.Systems
                 return;
             }
 
-            // only the blocks of the watched segments, through their SubBlock buffers, not every block in the city
             foreach (Entity edge in _watchEdges)
             {
-                if (!EntityManager.Exists(edge) || !EntityManager.HasBuffer<SubBlock>(edge))
+                SendZoning(edge, _resyncedBlocks);
+            }
+        }
+
+        /// <summary>
+        ///     Sends the zoning of the blocks along a segment, through its SubBlock buffer, not every block in the
+        ///     city. Those already in <paramref name="sent" /> are left out, and the others added.
+        /// </summary>
+        internal void SendZoning(Entity edge, HashSet<Entity> sent)
+        {
+            if (!EntityManager.Exists(edge) || !EntityManager.HasBuffer<SubBlock>(edge))
+            {
+                return;
+            }
+
+            DynamicBuffer<SubBlock> subBlocks = EntityManager.GetBuffer<SubBlock>(edge, true);
+            for (int b = 0; b < subBlocks.Length; b++)
+            {
+                Entity entity = subBlocks[b].m_SubBlock;
+                if (sent.Contains(entity) || !EntityManager.Exists(entity) ||
+                    !EntityManager.HasComponent<Block>(entity) || !EntityManager.HasBuffer<Cell>(entity) ||
+                    EntityManager.HasComponent<Temp>(entity) || EntityManager.HasComponent<Deleted>(entity))
                 {
                     continue;
                 }
 
-                DynamicBuffer<SubBlock> subBlocks = EntityManager.GetBuffer<SubBlock>(edge, true);
-                for (int b = 0; b < subBlocks.Length; b++)
+                sent.Add(entity);
+                DynamicBuffer<Cell> cells = EntityManager.GetBuffer<Cell>(entity, true);
+                var indices = new List<int>();
+                var zones = new List<ushort>();
+                for (int i = 0; i < cells.Length; i++)
                 {
-                    Entity entity = subBlocks[b].m_SubBlock;
-                    if (_resyncedBlocks.Contains(entity) || !EntityManager.Exists(entity) ||
-                        !EntityManager.HasComponent<Block>(entity) || !EntityManager.HasBuffer<Cell>(entity) ||
-                        EntityManager.HasComponent<Temp>(entity) || EntityManager.HasComponent<Deleted>(entity))
+                    if (cells[i].m_Zone.m_Index != 0)
                     {
-                        continue;
+                        indices.Add(i);
+                        zones.Add(cells[i].m_Zone.m_Index);
                     }
+                }
 
-                    _resyncedBlocks.Add(entity);
-                    DynamicBuffer<Cell> cells = EntityManager.GetBuffer<Cell>(entity, true);
-                    var indices = new List<int>();
-                    var zones = new List<ushort>();
-                    for (int i = 0; i < cells.Length; i++)
-                    {
-                        if (cells[i].m_Zone.m_Index != 0)
-                        {
-                            indices.Add(i);
-                            zones.Add(cells[i].m_Zone.m_Index);
-                        }
-                    }
+                if (indices.Count == 0)
+                {
+                    continue;
+                }
 
-                    if (indices.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    Block block = EntityManager.GetComponentData<Block>(entity);
-                    var command = new ZoneCellsCommand
-                    {
-                        PosX = block.m_Position.x, PosY = block.m_Position.y, PosZ = block.m_Position.z,
-                        DirX = block.m_Direction.x, DirY = block.m_Direction.y,
-                        SizeX = block.m_Size.x, SizeY = block.m_Size.y
-                    };
-                    ZoneLookup.Write(command, indices, zones, _zoneSystem, _prefabSystem);
-                    if (command.Cells.Length > 0)
-                    {
-                        Command.SendToAll(command);
-                    }
+                Block block = EntityManager.GetComponentData<Block>(entity);
+                var command = new ZoneCellsCommand
+                {
+                    PosX = block.m_Position.x, PosY = block.m_Position.y, PosZ = block.m_Position.z,
+                    DirX = block.m_Direction.x, DirY = block.m_Direction.y,
+                    SizeX = block.m_Size.x, SizeY = block.m_Size.y
+                };
+                ZoneLookup.Write(command, indices, zones, _zoneSystem, _prefabSystem);
+                if (command.Cells.Length > 0)
+                {
+                    Command.SendToAll(command);
                 }
             }
         }

@@ -5,26 +5,15 @@ using CS2M.API;
 using CS2M.API.Commands;
 using CS2M.BaseGame.Commands;
 using Game;
-using Game.Areas;
-using Game.Buildings;
-using Game.Common;
-using Game.Net;
 using Game.Prefabs;
-using Game.Routes;
-using Game.Tools;
-using Unity.Collections;
-using Unity.Entities;
-using Unity.Mathematics;
-using AreaNode = Game.Areas.Node;
-using ObjectTransform = Game.Objects.Transform;
-using RouteColor = Game.Routes.Color;
 
 namespace CS2M.BaseGame.Systems
 {
     /// <summary>
     ///     Finds out when a joiner's city has drifted from the host's. The host sends a fingerprint of its city
     ///     every few seconds; joiners compare it with their own (<see cref="DriftTracker" />) and tell the host
-    ///     when they have drifted. Nothing is repaired here: the player decides when to resync.
+    ///     when they have drifted. <see cref="CityRepairSystem" /> first tries to put right only what differs. When
+    ///     that doesn't help, the player decides when to resync the whole city.
     ///     Covers roads and other networks, buildings, districts and other drawn areas, and transport lines.
     ///     Not covered: zoning, terrain, water, trees and props, road upgrades that keep the road type, and
     ///     what belongs to a building (its upgrades, own roads and areas).
@@ -35,6 +24,9 @@ namespace CS2M.BaseGame.Systems
         public static readonly InboundQueue<DesyncReportCommand> Reports = new InboundQueue<DesyncReportCommand>("DesyncSystem reports", 256, 16);
 
         private const float SendInterval = 20f;
+
+        // how often to repair before leaving it to a resync
+        private const int MaxRepairs = 2;
 
         // host: least time between two chat notices about the same player
         private const float NoticeInterval = 60f;
@@ -52,14 +44,13 @@ namespace CS2M.BaseGame.Systems
         private static readonly HashSet<int> DriftedPlayers = new HashSet<int>();
 
         private readonly DriftTracker _tracker = new DriftTracker();
-        private readonly Dictionary<Entity, int> _buildingBuckets = new Dictionary<Entity, int>();
         private readonly Dictionary<int, float> _lastNotice = new Dictionary<int, float>();
 
         private PrefabSystem _prefabSystem;
-        private EntityQuery _networks;
-        private EntityQuery _buildings;
-        private EntityQuery _areas;
-        private EntityQuery _lines;
+        private CityItems _items;
+        private CityFingerprint _taking;
+        private int _takingStep;
+        private int _repairs;
 
         private float _lastSend;
         private float _compareStart;
@@ -75,38 +66,7 @@ namespace CS2M.BaseGame.Systems
         {
             base.OnCreate();
             _prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
-            // parts of a building have an Owner and follow from the building itself
-            _networks = GetEntityQuery(new EntityQueryDesc
-            {
-                All = new[] { ComponentType.ReadOnly<Edge>(), ComponentType.ReadOnly<Curve>(), ComponentType.ReadOnly<PrefabRef>() },
-                None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>() }
-            });
-            _buildings = GetEntityQuery(new EntityQueryDesc
-            {
-                All = new[]
-                {
-                    ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<ObjectTransform>(), ComponentType.ReadOnly<PrefabRef>()
-                },
-                None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>() }
-            });
-            _areas = GetEntityQuery(new EntityQueryDesc
-            {
-                All = new[] { ComponentType.ReadOnly<Area>(), ComponentType.ReadOnly<AreaNode>(), ComponentType.ReadOnly<PrefabRef>() },
-                None = new[]
-                {
-                    ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Owner>(),
-                    ComponentType.ReadOnly<MapTile>()
-                }
-            });
-            _lines = GetEntityQuery(new EntityQueryDesc
-            {
-                All = new[]
-                {
-                    ComponentType.ReadOnly<Route>(), ComponentType.ReadOnly<RouteWaypoint>(),
-                    ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<RouteColor>()
-                },
-                None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>() }
-            });
+            _items = new CityItems(EntityManager, _prefabSystem);
         }
 
         protected override void OnUpdate()
@@ -148,7 +108,10 @@ namespace CS2M.BaseGame.Systems
 
             _inSession = false;
             _tracker.Reset();
-            _buildingBuckets.Clear();
+            _items.Forget();
+            _taking = null;
+            _takingStep = 0;
+            _repairs = 0;
             _lastNotice.Clear();
             if (DriftedPlayers.Count > 0)
             {
@@ -169,13 +132,12 @@ namespace CS2M.BaseGame.Systems
             }
 
             float now = UnityEngine.Time.realtimeSinceStartup;
-            if (now - _lastSend < SendInterval)
+            if (now - _lastSend < SendInterval || !Take(out CityFingerprint fingerprint))
             {
                 return;
             }
 
             _lastSend = now;
-            CityFingerprint fingerprint = Take();
             Command.SendToClients?.Invoke(new FingerprintCommand
             {
                 Counts = fingerprint.Counts, SumX = fingerprint.SumX, SumZ = fingerprint.SumZ
@@ -205,6 +167,26 @@ namespace CS2M.BaseGame.Systems
 
         private void UpdateJoiner()
         {
+            if (CityRepairSystem.Working)
+            {
+                Fingerprints.Clear();
+                return;
+            }
+
+            if (CityRepairSystem.TakeResult(out bool repaired))
+            {
+                if (repaired)
+                {
+                    // the next fingerprints show whether it helped
+                    _tracker.Reset();
+                }
+                else
+                {
+                    _repairs = MaxRepairs;
+                    Publish();
+                }
+            }
+
             float now = UnityEngine.Time.realtimeSinceStartup;
             if (!_tracker.Comparing)
             {
@@ -226,18 +208,35 @@ namespace CS2M.BaseGame.Systems
                 return;
             }
 
-            if (now - _compareStart < SampleTimes[_samples])
+            if (now - _compareStart < SampleTimes[_samples] || !Take(out CityFingerprint sample))
             {
                 return;
             }
 
             _samples++;
-            if (!_tracker.Sample(Take()) && _samples < SampleTimes.Length)
+            if (!_tracker.Sample(sample) && _samples < SampleTimes.Length)
             {
                 return;
             }
 
             _tracker.End();
+            if (!_tracker.Drift.Any(d => d > 0))
+            {
+                _repairs = 0;
+            }
+            else if (_repairs < MaxRepairs)
+            {
+                _repairs++;
+                BaseGameLog.Info($"Repairing differences from the host's city: {Describe(_tracker.Drift)}");
+                CityRepairSystem.Start(_tracker.DriftedBuckets());
+                return;
+            }
+
+            Publish();
+        }
+
+        private void Publish()
+        {
             SetDrift(_tracker.Drift);
             bool drifted = Drift.Any(d => d > 0);
             if (drifted != _reported)
@@ -245,6 +244,22 @@ namespace CS2M.BaseGame.Systems
                 _reported = drifted;
                 Command.SendToServer?.Invoke(new DesyncReportCommand { Differences = Drift });
             }
+        }
+
+        /// <summary>
+        ///     Counts the city, one kind per frame. True in the frame it is complete.
+        /// </summary>
+        private bool Take(out CityFingerprint fingerprint)
+        {
+            fingerprint = _taking ??= new CityFingerprint();
+            if (!_items.Take(fingerprint, _takingStep++))
+            {
+                return false;
+            }
+
+            _taking = null;
+            _takingStep = 0;
+            return true;
         }
 
         private static void SetDrift(int[] drift)
@@ -261,94 +276,5 @@ namespace CS2M.BaseGame.Systems
 
         private static string Describe(int[] differences) =>
             string.Join(", ", differences.Select((d, kind) => $"{(FingerprintKind)kind} {d}"));
-
-        // ---------- fingerprint ----------
-
-        private CityFingerprint Take()
-        {
-            var fingerprint = new CityFingerprint();
-            using (NativeArray<Curve> curves = _networks.ToComponentDataArray<Curve>(Allocator.Temp))
-            using (NativeArray<PrefabRef> prefabs = _networks.ToComponentDataArray<PrefabRef>(Allocator.Temp))
-            {
-                var buckets = new Dictionary<Entity, int>();
-                for (int i = 0; i < curves.Length; i++)
-                {
-                    // the middle of both ends, which is the same whichever way the segment runs
-                    float3 middle = (curves[i].m_Bezier.a + curves[i].m_Bezier.d) * 0.5f;
-                    fingerprint.Add(Bucket(buckets, FingerprintKind.Networks, prefabs[i].m_Prefab), middle.x, middle.z);
-                }
-            }
-
-            using (NativeArray<ObjectTransform> transforms = _buildings.ToComponentDataArray<ObjectTransform>(Allocator.Temp))
-            using (NativeArray<PrefabRef> prefabs = _buildings.ToComponentDataArray<PrefabRef>(Allocator.Temp))
-            {
-                for (int i = 0; i < transforms.Length; i++)
-                {
-                    float3 position = transforms[i].m_Position;
-                    fingerprint.Add(BuildingBucket(prefabs[i].m_Prefab), position.x, position.z);
-                }
-            }
-
-            using (NativeArray<Entity> entities = _areas.ToEntityArray(Allocator.Temp))
-            using (NativeArray<PrefabRef> prefabs = _areas.ToComponentDataArray<PrefabRef>(Allocator.Temp))
-            {
-                var buckets = new Dictionary<Entity, int>();
-                for (int i = 0; i < entities.Length; i++)
-                {
-                    DynamicBuffer<AreaNode> nodes = EntityManager.GetBuffer<AreaNode>(entities[i], true);
-                    float3 middle = default;
-                    for (int n = 0; n < nodes.Length; n++)
-                    {
-                        middle += nodes[n].m_Position / nodes.Length;
-                    }
-
-                    fingerprint.Add(Bucket(buckets, FingerprintKind.Areas, prefabs[i].m_Prefab), middle.x, middle.z);
-                }
-            }
-
-            using (NativeArray<PrefabRef> prefabs = _lines.ToComponentDataArray<PrefabRef>(Allocator.Temp))
-            {
-                var buckets = new Dictionary<Entity, int>();
-                for (int i = 0; i < prefabs.Length; i++)
-                {
-                    fingerprint.Add(Bucket(buckets, FingerprintKind.Lines, prefabs[i].m_Prefab), 0f, 0f);
-                }
-            }
-
-            return fingerprint;
-        }
-
-        private int Bucket(Dictionary<Entity, int> known, FingerprintKind kind, Entity prefab)
-        {
-            if (!known.TryGetValue(prefab, out int bucket))
-            {
-                bucket = CityFingerprint.Bucket(kind, PrefabLookup.Name(_prefabSystem, prefab));
-                known[prefab] = bucket;
-            }
-
-            return bucket;
-        }
-
-        private int BuildingBucket(Entity prefab)
-        {
-            if (_buildingBuckets.TryGetValue(prefab, out int bucket))
-            {
-                return bucket;
-            }
-
-            if (NetRefs.IsGrown(EntityManager, prefab))
-            {
-                // by zone type: a building changes its prefab when it levels up, at slightly different times in each game
-                Entity zone = EntityManager.GetComponentData<SpawnableBuildingData>(prefab).m_ZonePrefab;
-                bucket = CityFingerprint.Bucket(FingerprintKind.GrownBuildings, PrefabLookup.Name(_prefabSystem, zone));
-            }
-            else
-            {
-                bucket = CityFingerprint.Bucket(FingerprintKind.PlacedBuildings, PrefabLookup.Name(_prefabSystem, prefab));
-            }
-
-            _buildingBuckets[prefab] = bucket;
-            return bucket;
-        }
     }
 }

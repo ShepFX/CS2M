@@ -213,7 +213,7 @@ namespace CS2M.BaseGame.Systems
             BaseGameLog.Info($"Areas sent: {created.Count} created, {updated.Count} reshaped, {deleted.Count} removed");
         }
 
-        private AreaDataCmd Describe(Entity entity, Entity owner)
+        internal AreaDataCmd Describe(Entity entity, Entity owner)
         {
             string prefab = PrefabLookup.Name(_prefabSystem, EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab);
             if (prefab == null)
@@ -468,7 +468,7 @@ namespace CS2M.BaseGame.Systems
         }
 
         // the bulldozer removes an area's generated sub-areas with it
-        private void Delete(Entity area)
+        internal void Delete(Entity area)
         {
             if (EntityManager.HasComponent<Deleted>(area))
             {
