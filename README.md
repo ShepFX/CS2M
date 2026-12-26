@@ -62,8 +62,9 @@ One player hosts and the others join. The host's game is the authority for the c
   again by itself: up to five attempts over about two minutes, with a **Cancel** button. The host's city is
   downloaded again, so changes made while disconnected are lost. Loading another city or going to the main menu
   stops it.
-- **Game speed.** Speed changes are shared. Opening a menu or switching away from the game no longer pauses the
-  session; the player shows as "in menu" or "away" instead.
+- **Game speed.** Speed changes are shared. Opening a menu, starting to host or switching away from the game
+  doesn't pause the session; the player shows as "in menu" or "away" instead. Someone who joins follows the
+  host's speed, whether or not their own game is set to pause after loading.
 - **In-game HUD.** Shows the players in the session with their cursor colours and what they are doing, the chat,
   and for the host a kick/ban action per player and a button to lift all bans. Other players' cursors are drawn in the world with their name.
 

@@ -1,5 +1,6 @@
 using CS2M.API.Commands;
 using CS2M.BaseGame.Commands;
+using Colossal.Serialization.Entities;
 using Game;
 using Game.Simulation;
 
@@ -24,6 +25,12 @@ namespace CS2M.BaseGame.Systems
             _simulationSystem = World.GetOrCreateSystemManaged<SimulationSystem>();
         }
 
+        protected override void OnGameLoadingComplete(Purpose purpose, GameMode mode)
+        {
+            base.OnGameLoadingComplete(purpose, mode);
+            _known = -1f;
+        }
+
         protected override void OnUpdate()
         {
             if (Command.CurrentRole == MultiplayerRole.None)
@@ -42,7 +49,8 @@ namespace CS2M.BaseGame.Systems
                         BaseGameLog.Info($"Game speed set to {command.Speed} by another player");
                     }
 
-                    _known = command.Speed;
+                    // The game ignores speed changes while it's still loading; then wait for the host's next one
+                    _known = _simulationSystem.selectedSpeed == command.Speed ? command.Speed : -1f;
                 }
                 catch (System.Exception e)
                 {
@@ -52,7 +60,10 @@ namespace CS2M.BaseGame.Systems
 
             float speed = _simulationSystem.selectedSpeed;
             float now = UnityEngine.Time.realtimeSinceStartup;
-            bool changedHere = speed != _known;
+            // A joiner's city starts paused or running depending on their own settings. That isn't a change they
+            // made, so a joiner follows the host's speed first and only shares changes after that.
+            bool following = Command.CurrentRole == MultiplayerRole.Client && _known < 0f;
+            bool changedHere = speed != _known && !following;
             bool hostRepeat = Command.CurrentRole == MultiplayerRole.Server && now - _lastHostSend > HostRepeat;
             if (changedHere || hostRepeat)
             {
