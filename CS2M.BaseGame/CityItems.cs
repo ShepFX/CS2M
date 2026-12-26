@@ -114,7 +114,8 @@ namespace CS2M.BaseGame
                 bool grown = CityFingerprint.KindOf(bucket) == FingerprintKind.GrownBuildings;
                 items.Add(new CityItem
                 {
-                    Name = grown ? "" : PrefabLookup.Name(_prefabSystem, prefab) ?? "", X = middle.x, Z = middle.z, Size = size
+                    Name = grown ? "" : PrefabLookup.Name(_prefabSystem, prefab) ?? "", X = middle.x, Z = middle.z, Size = size,
+                    Height = CityFingerprint.KindOf(bucket) == FingerprintKind.Networks ? middle.y : 0f
                 });
                 entities.Add(entity);
             }

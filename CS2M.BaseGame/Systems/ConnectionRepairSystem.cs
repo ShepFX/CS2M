@@ -357,7 +357,7 @@ namespace CS2M.BaseGame.Systems
                     m_StartPosition = End(start, MathUtils.StartTangent(curve), 0f, CoursePosFlags.IsFirst),
                     m_EndPosition = End(end, MathUtils.EndTangent(curve), 1f, CoursePosFlags.IsLast)
                 });
-                EntityManager.AddComponent<Deleted>(edge);
+                NetRefs.Remove(EntityManager, edge);
             }
 
             var touching = new HashSet<Entity>();
@@ -366,7 +366,7 @@ namespace CS2M.BaseGame.Systems
                 Relink(EntityManager.GetComponentData<Owner>(junction.Value).m_Owner);
                 if (!StillUsed(junction.Key, edges, touching))
                 {
-                    EntityManager.AddComponent<Deleted>(junction.Key);
+                    NetRefs.Remove(EntityManager, junction.Key);
                 }
             }
 

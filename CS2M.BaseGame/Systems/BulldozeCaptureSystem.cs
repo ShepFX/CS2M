@@ -123,7 +123,7 @@ namespace CS2M.BaseGame.Systems
 
                         if (deleted.Add(entity))
                         {
-                            EntityManager.AddComponent<Game.Common.Deleted>(entity);
+                            NetRefs.Remove(EntityManager, entity);
                             removed++;
                         }
                     }

@@ -202,6 +202,13 @@ namespace CS2M.BaseGame.Systems
                 }
 
                 DefinitionData data = Owned(prefab, ownerPrefab, transform);
+                if ((EntityManager.GetComponentData<Game.Areas.Area>(area).m_Flags & Game.Areas.AreaFlags.Complete) != 0 && nodes.Length >= 3)
+                {
+                    // the game only closes a new area whose first node is repeated at the end
+                    System.Array.Resize(ref flat, flat.Length + 4);
+                    System.Array.Copy(flat, 0, flat, flat.Length - 4, 4);
+                }
+
                 data.AreaNodes = flat;
                 definitions.Add(data);
             }

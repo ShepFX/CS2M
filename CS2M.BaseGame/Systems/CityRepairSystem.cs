@@ -19,7 +19,7 @@ namespace CS2M.BaseGame.Systems
     ///     list of what it has in the parts that differ, twice a few seconds apart: what one game has and the other
     ///     doesn't in both is really wrong, and not an edit on its way. Then it removes what the host doesn't have
     ///     and builds what's missing, with the same systems that apply other players' edits.
-    ///     Transport lines, upgraded, destroyed or abandoned buildings and districts with policies aren't repaired
+    ///     Transport lines, upgraded, attached, destroyed or abandoned buildings and districts with policies aren't repaired
     ///     like this. <see cref="DesyncSystem" /> starts a repair, checks whether it helped, and otherwise offers a resync.
     /// </summary>
     public partial class CityRepairSystem : GameSystemBase
@@ -34,6 +34,7 @@ namespace CS2M.BaseGame.Systems
 
         private const float AnswerTimeout = 20f;
         private const float SecondLookAfter = 5f;
+        private const float ReattachAfter = 1f;
 
         // host: how often a joiner may ask for a list, and how many lists it remembers
         private const float ListInterval = 3f;
@@ -59,6 +60,10 @@ namespace CS2M.BaseGame.Systems
         private float _since;
         private List<CityItem> _missing;
         private HashSet<Entity> _extra;
+
+        // stops and the like on removed segments, which look for the new segment once it's there
+        private readonly HashSet<Entity> _detached = new HashSet<Entity>();
+        private float _reattachAt;
 
         // host
         private readonly Dictionary<int, List<Entity>> _lists = new Dictionary<int, List<Entity>>();
@@ -157,6 +162,7 @@ namespace CS2M.BaseGame.Systems
             _token = 0;
             _missing = null;
             _extra = null;
+            _detached.Clear();
             _lists.Clear();
             _listOrder.Clear();
             _lastList.Clear();
@@ -201,7 +207,7 @@ namespace CS2M.BaseGame.Systems
             var list = new RepairListCommand
             {
                 Token = request.Token, Name = new int[items.Count], X = new float[items.Count], Z = new float[items.Count],
-                Size = new float[items.Count]
+                Size = new float[items.Count], Height = new float[items.Count]
             };
             for (int i = 0; i < items.Count; i++)
             {
@@ -215,6 +221,7 @@ namespace CS2M.BaseGame.Systems
                 list.X[i] = items[i].X;
                 list.Z[i] = items[i].Z;
                 list.Size[i] = items[i].Size;
+                list.Height[i] = items[i].Height;
             }
 
             list.Names = names.ToArray();
@@ -282,7 +289,9 @@ namespace CS2M.BaseGame.Systems
                 else
                 {
                     bool plain = !HasItems<InstalledUpgrade>(entity) && !EntityManager.HasComponent<Destroyed>(entity) &&
-                                 !EntityManager.HasComponent<Abandoned>(entity);
+                                 !EntityManager.HasComponent<Abandoned>(entity) &&
+                                 !EntityManager.HasComponent<Game.Objects.Attached>(entity) &&
+                                 !EntityManager.HasComponent<Game.Objects.Attachment>(entity);
                     List<DefinitionData> definitions = plain ? lotBuildings.Describe(entity) : null;
                     if (definitions == null || definitions.Count > Inbound.MaxDefinitionsPerCommand)
                     {
@@ -357,6 +366,7 @@ namespace CS2M.BaseGame.Systems
 
         private void UpdateJoiner()
         {
+            Reattach();
             float waited = UnityEngine.Time.realtimeSinceStartup - _since;
             if (_step == Step.FirstList && _token == 0)
             {
@@ -396,7 +406,10 @@ namespace CS2M.BaseGame.Systems
             var host = new List<CityItem>(list.Name.Length);
             for (int i = 0; i < list.Name.Length; i++)
             {
-                host.Add(new CityItem { Name = list.Names[list.Name[i]], X = list.X[i], Z = list.Z[i], Size = list.Size[i] });
+                host.Add(new CityItem
+                {
+                    Name = list.Names[list.Name[i]], X = list.X[i], Z = list.Z[i], Size = list.Size[i], Height = list.Height[i]
+                });
             }
 
             var here = new List<CityItem>();
@@ -505,7 +518,8 @@ namespace CS2M.BaseGame.Systems
                     Edge edge = EntityManager.GetComponentData<Edge>(entity);
                     nodes.Add(edge.m_Start);
                     nodes.Add(edge.m_End);
-                    EntityManager.AddComponent<Deleted>(entity);
+                    Detach(entity);
+                    NetRefs.Remove(EntityManager, entity);
                 }
                 else if (EntityManager.HasComponent<Area>(entity))
                 {
@@ -513,12 +527,13 @@ namespace CS2M.BaseGame.Systems
                 }
                 else
                 {
-                    EntityManager.AddComponent<Deleted>(entity);
+                    NetRefs.Remove(EntityManager, entity);
                 }
 
                 removed++;
             }
 
+            var touching = new HashSet<Entity>();
             foreach (Entity node in nodes)
             {
                 if (!EntityManager.Exists(node) || EntityManager.HasComponent<Deleted>(node))
@@ -526,26 +541,80 @@ namespace CS2M.BaseGame.Systems
                     continue;
                 }
 
-                if (EntityManager.HasComponent<Owner>(node) || IsUsed(node))
+                if (EntityManager.HasComponent<Owner>(node) || IsUsed(node, touching))
                 {
                     NetRefs.MarkUpdated(EntityManager, node);
                 }
                 else
                 {
-                    EntityManager.AddComponent<Deleted>(node);
+                    Detach(node);
+                    NetRefs.Remove(EntityManager, node);
                 }
+            }
+
+            foreach (Entity edge in touching)
+            {
+                NetRefs.MarkUpdated(EntityManager, edge);
             }
 
             return removed;
         }
 
-        private bool IsUsed(Entity node)
+        /// <summary>
+        ///     Remembers what other things are attached to this segment or junction. The game takes them off when it
+        ///     is removed, but they only look for another one when they are Updated.
+        /// </summary>
+        private void Detach(Entity net)
+        {
+            if (!EntityManager.HasBuffer<Game.Objects.SubObject>(net))
+            {
+                return;
+            }
+
+            DynamicBuffer<Game.Objects.SubObject> objects = EntityManager.GetBuffer<Game.Objects.SubObject>(net, true);
+            for (int i = 0; i < objects.Length; i++)
+            {
+                Entity entity = objects[i].m_SubObject;
+                bool owned = EntityManager.HasComponent<Owner>(entity) && EntityManager.GetComponentData<Owner>(entity).m_Owner == net;
+                if (!owned && EntityManager.HasComponent<Game.Objects.Attached>(entity) &&
+                    EntityManager.GetComponentData<Game.Objects.Attached>(entity).m_Parent == net)
+                {
+                    _detached.Add(entity);
+                    _reattachAt = UnityEngine.Time.realtimeSinceStartup + ReattachAfter;
+                }
+            }
+        }
+
+        private void Reattach()
+        {
+            if (_detached.Count == 0 || UnityEngine.Time.realtimeSinceStartup < _reattachAt)
+            {
+                return;
+            }
+
+            foreach (Entity entity in _detached)
+            {
+                if (EntityManager.Exists(entity) && !EntityManager.HasComponent<Deleted>(entity))
+                {
+                    NetRefs.MarkUpdated(EntityManager, entity);
+                }
+            }
+
+            _detached.Clear();
+        }
+
+        /// <summary>
+        ///     Whether a segment ends at this junction. Those it only touches midway are added to
+        ///     <paramref name="touching" />.
+        /// </summary>
+        private bool IsUsed(Entity node, HashSet<Entity> touching)
         {
             if (!EntityManager.HasBuffer<ConnectedEdge>(node))
             {
                 return false;
             }
 
+            bool used = false;
             DynamicBuffer<ConnectedEdge> connected = EntityManager.GetBuffer<ConnectedEdge>(node, true);
             for (int i = 0; i < connected.Length; i++)
             {
@@ -558,11 +627,15 @@ namespace CS2M.BaseGame.Systems
                 Edge ends = EntityManager.GetComponentData<Edge>(edge);
                 if (ends.m_Start == node || ends.m_End == node)
                 {
-                    return true;
+                    used = true;
+                }
+                else
+                {
+                    touching.Add(edge);
                 }
             }
 
-            return false;
+            return used;
         }
     }
 }

@@ -6,8 +6,8 @@ namespace CS2M.Test
 {
     public class ItemMatcherTest
     {
-        private static CityItem Item(string name, float x, float z = 0f, float size = 0f) =>
-            new CityItem { Name = name, X = x, Z = z, Size = size };
+        private static CityItem Item(string name, float x, float z = 0f, float size = 0f, float height = 0f) =>
+            new CityItem { Name = name, X = x, Z = z, Size = size, Height = height };
 
         private static void Compare(CityItem[] host, CityItem[] here, int[] missing, int[] extra)
         {
@@ -45,6 +45,13 @@ namespace CS2M.Test
         public void TwoAtOneSpotNeedTwo()
         {
             Compare(new[] { Item("a", 1f), Item("a", 1f) }, new[] { Item("a", 1f) }, new[] { 1 }, new int[0]);
+        }
+
+        [Test]
+        public void RoadsAboveEachOtherAreDifferent()
+        {
+            Compare(new[] { Item("a", 1f, height: 10f) }, new[] { Item("a", 1f, height: 18f), Item("a", 1f, height: 11f) },
+                new int[0], new[] { 0 });
         }
 
         [Test]

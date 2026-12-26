@@ -318,9 +318,10 @@ namespace CS2M.BaseGame
 
             int count = c.Name?.Length ?? -1;
             return count >= 0 && count <= CityRepairSystem.MaxListed && c.X?.Length == count && c.Z?.Length == count &&
-                   c.Size?.Length == count && Array.TrueForAll(c.Names, name => name != null && Inbound.PrefabName(name)) &&
+                   c.Size?.Length == count && c.Height?.Length == count && Array.TrueForAll(c.Names, name => name != null && Inbound.PrefabName(name)) &&
                    Array.TrueForAll(c.Name, name => name >= 0 && name < c.Names.Length) &&
-                   Array.TrueForAll(c.X, Inbound.Small) && Array.TrueForAll(c.Z, Inbound.Small) && Array.TrueForAll(c.Size, Inbound.Small);
+                   Array.TrueForAll(c.X, Inbound.Small) && Array.TrueForAll(c.Z, Inbound.Small) && Array.TrueForAll(c.Size, Inbound.Small) &&
+                   Array.TrueForAll(c.Height, Inbound.Small);
         }
 
         public static bool Validate(RepairPartsCommand c)

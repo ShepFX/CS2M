@@ -253,6 +253,16 @@ namespace CS2M.BaseGame
             return nearest;
         }
 
+        /// <summary>
+        ///     Marks something for removal because of another player or a repair, never because of this player:
+        ///     NetDiffCaptureSystem would otherwise send a removed segment or junction as their work.
+        /// </summary>
+        public static void Remove(EntityManager em, Entity entity)
+        {
+            Systems.NetDiffCaptureSystem.Received.Add(entity);
+            em.AddComponent<Deleted>(entity);
+        }
+
         public static void MarkUpdated(EntityManager em, Entity entity)
         {
             if (!em.HasComponent<Updated>(entity))

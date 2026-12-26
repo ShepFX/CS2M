@@ -14,6 +14,9 @@ namespace CS2M.BaseGame
 
         /// <summary>The distance between a road segment's ends, so two different ones with the same middle don't match.</summary>
         public float Size;
+
+        /// <summary>For networks, which can run above each other; 0 for everything else.</summary>
+        public float Height;
     }
 
     /// <summary>
@@ -24,6 +27,9 @@ namespace CS2M.BaseGame
     {
         private const float MaxDistance = 0.5f;
         private const float MaxSizeDifference = 1f;
+
+        // the ground can be a little higher or lower in another game; roads above each other are further apart
+        private const float MaxHeightDifference = 4f;
 
         /// <summary>
         ///     Pairs up the items of two lists, each with at most one of the other, and returns the indices of those
@@ -88,7 +94,8 @@ namespace CS2M.BaseGame
                     {
                         float x = others[i].X - item.X, z = others[i].Z - item.Z;
                         float distance = x * x + z * z;
-                        if (!used[i] && distance <= best && Math.Abs(others[i].Size - item.Size) <= MaxSizeDifference)
+                        if (!used[i] && distance <= best && Math.Abs(others[i].Size - item.Size) <= MaxSizeDifference &&
+                            Math.Abs(others[i].Height - item.Height) <= MaxHeightDifference)
                         {
                             best = distance;
                             nearest = i;
