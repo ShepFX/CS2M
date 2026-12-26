@@ -300,7 +300,7 @@ namespace CS2M.BaseGame
             Inbound.PrefabName(d.OwnerPrefab) && Inbound.Ref(d.Original) && Inbound.Ref(d.Owner) && Inbound.Ref(d.Attached) &&
             (d.Object == null || Object(d.Object)) &&
             (!d.HasOwnerDefinition || (Inbound.InMap(d.OwnerPosition) && Rotation(d.OwnerRotation))) &&
-            (d.Course == null || Course(d.Course)) &&
+            (d.Course == null || Course(d.Course)) && (d.Upgrades == null || d.Upgrades.Length == 3) &&
             (d.AreaNodes == null || Inbound.Points(d.AreaNodes, 4, Inbound.MaxAreaNodes));
 
         public static bool Validate(ProgressionCommand c)

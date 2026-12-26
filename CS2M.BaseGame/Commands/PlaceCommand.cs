@@ -38,6 +38,9 @@ namespace CS2M.BaseGame.Commands
 
         public NetCourseData Course { get; set; }
 
+        /// <summary>The upgrades a road or path is built with (Upgraded): general, left and right flags.</summary>
+        public uint[] Upgrades { get; set; }
+
         /// <summary>
         ///     Game.Areas.Node buffer: x, y, z, elevation per node.
         /// </summary>

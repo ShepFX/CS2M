@@ -30,7 +30,8 @@ namespace CS2M.BaseGame.Systems
                 All = new[] { ComponentType.ReadOnly<CreationDefinition>(), ComponentType.ReadOnly<ObjectDefinition>() },
                 None = new[] { ComponentType.ReadOnly<OwnerDefinition>() }
             });
-            _parts = GetEntityQuery(ComponentType.ReadOnly<CreationDefinition>(), ComponentType.ReadOnly<OwnerDefinition>());
+            _parts = GetEntityQuery(ComponentType.ReadOnly<CreationDefinition>(), ComponentType.ReadOnly<OwnerDefinition>(),
+                ComponentType.ReadOnly<Updated>());
             RequireForUpdate(_definitions);
         }
 

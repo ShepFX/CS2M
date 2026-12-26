@@ -354,7 +354,8 @@ namespace CS2M.BaseGame.Systems
 
                 for (int i = 1; i < grow.Definitions.Length; i++)
                 {
-                    Definitions.Create(EntityManager, _prefabSystem, buffer, grow.Definitions[i]);
+                    // its paths only touch the neighbours' where the game itself would connect them
+                    Definitions.Create(EntityManager, _prefabSystem, buffer, grow.Definitions[i], joinExisting: false);
                 }
 
                 buffer.Playback(EntityManager);
