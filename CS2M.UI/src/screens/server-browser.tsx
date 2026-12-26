@@ -145,6 +145,11 @@ const SessionRow = ({session, check, selected, onSelect}: {
     const {translate} = useLocalization();
     const details = session.details;
     const off = !(check.gameOk && check.modOk);
+    // A population of 0 is a new city or one the host couldn't read: leave it out
+    const sub = details ? [
+        details.population > 0 ? `${translate("CS2M.UI.Browser.Pop") ?? ""} ${details.population.toLocaleString()}` : null,
+        details.milestone > 0 ? milestoneName(translate, details.milestone) : null
+    ].filter(part => part).join(" · ") : "";
     return (
         <div className={styles.row + (selected ? " " + styles.rowSelected : "") + (off ? " " + styles.rowOff : "")}
              onClick={onSelect}>
@@ -153,10 +158,7 @@ const SessionRow = ({session, check, selected, onSelect}: {
                     <span className={styles.cityText}>{session.name || translate("CS2M.UI.Lobby.Unnamed")}</span>
                     {session.hasPassword && <img className={styles.lock} src="Media/Glyphs/Lock.svg"/>}
                 </div>
-                {details && <div className={styles.citySub}>
-                    {`${translate("CS2M.UI.Browser.Pop") ?? ""} ${details.population.toLocaleString()}` +
-                        (details.milestone > 0 ? " · " + milestoneName(translate, details.milestone) : "")}
-                </div>}
+                {sub && <div className={styles.citySub}>{sub}</div>}
             </div>
             <div className={styles.colHost}>{session.host || "-"}</div>
             <div className={styles.colPlayers}>
@@ -188,9 +190,9 @@ const SessionDetails = ({session, check}: { session: LobbySession, check: Sessio
             <div className={styles.detSub}>{sub}</div>
             <Kv label={translate("CS2M.UI.Lobby.Players")}>{playersText(session)}</Kv>
             {details && <>
-                <Kv label={translate("CS2M.UI.Browser.Population")}>
+                {details.population > 0 && <Kv label={translate("CS2M.UI.Browser.Population")}>
                     <LocalizedNumber value={details.population} unit={Unit.Integer}/>
-                </Kv>
+                </Kv>}
                 {details.milestone > 0 &&
                     <Kv label={translate("CS2M.UI.Browser.MilestoneLabel")}>{milestoneName(translate, details.milestone)}</Kv>}
                 {details.year > 0 && <Kv label={translate("CS2M.UI.Browser.Date")}>
@@ -373,8 +375,10 @@ export const MultiplayerScreen = () => {
         left = <>
             <div className={styles.bar}>
                 <div className={styles.search}>
-                    <StringInputField value={search} placeholder={translate("CS2M.UI.Browser.Search")}
+                    <StringInputField value={search}
                                       onChange={(val: any) => setSearch(String(val ?? ""))} maxLength={64}/>
+                    {/* The game's text field ignores its placeholder */}
+                    {search === "" && <span className={styles.searchHint}>{translate("CS2M.UI.Browser.Search")}</span>}
                 </div>
                 {chip(compatibleOnly, setCompatibleOnly, "CS2M.UI.Browser.CompatibleOnly")}
                 {chip(hideFull, setHideFull, "CS2M.UI.Browser.HideFull")}
