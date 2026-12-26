@@ -97,6 +97,7 @@ namespace CS2M.BaseGame.Systems
                     else
                     {
                         // a new line: only its maker sends, so the line gets the maker's number and colour
+                        settings.Line = Lines.Describe(EntityManager, _prefabSystem, line);
                         send = TransitLineCaptureSystem.TakeLocallyCreated(Lines.Key(settings.Line));
                         if (!send)
                         {
@@ -108,6 +109,7 @@ namespace CS2M.BaseGame.Systems
 
                     if (send)
                     {
+                        settings.Line ??= Lines.Describe(EntityManager, _prefabSystem, line);
                         Command.SendToAll(settings);
                         BaseGameLog.Info($"Transit line settings sent: {settings.Line.Prefab} #{settings.Number}");
                     }
@@ -130,6 +132,7 @@ namespace CS2M.BaseGame.Systems
             }
         }
 
+        // without the waypoints: this runs twice a second for every line, and they are only needed to send it
         private TransitLineSettingsCommand Describe(Entity line)
         {
             _nameSystem.TryGetCustomName(line, out string name);
@@ -154,7 +157,6 @@ namespace CS2M.BaseGame.Systems
             policies.Sort((a, b) => string.CompareOrdinal(a.Policy, b.Policy));
             return new TransitLineSettingsCommand
             {
-                Line = Lines.Describe(EntityManager, _prefabSystem, line),
                 Color = Lines.Pack(EntityManager.GetComponentData<RouteColor>(line).m_Color),
                 Name = name ?? "",
                 Number = EntityManager.HasComponent<RouteNumber>(line) ? EntityManager.GetComponentData<RouteNumber>(line).m_Number : 0,
