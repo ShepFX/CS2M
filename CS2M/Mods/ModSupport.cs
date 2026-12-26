@@ -4,6 +4,7 @@ using System.Linq;
 using Colossal.Serialization.Entities;
 using CS2M.Commands;
 using CS2M.Helpers;
+using CS2M.Networking;
 using CS2M.API;
 using CS2M.Commands.ApiServer;
 using Game;
@@ -88,6 +89,7 @@ namespace CS2M.Mods
 
         private void OnGamePreload(Purpose purpose, GameMode mode)
         {
+            NetworkInterface.Instance.LocalPlayer.GameLoading();
             if (mode == GameMode.Game)
             {
                 // TODO: Decide by mode if the function should be called

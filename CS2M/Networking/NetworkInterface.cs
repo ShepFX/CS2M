@@ -198,7 +198,7 @@ namespace CS2M.Networking
 
         public void StopServer()
         {
-            LocalPlayer.Inactive();
+            LocalPlayer.Leave();
         }
 
         public void SendToAll(CommandBase message)
