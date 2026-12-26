@@ -3,6 +3,7 @@ using CS2M.API.Commands;
 using CS2M.API.Networking;
 using CS2M.Commands;
 using CS2M.Commands.ApiServer;
+using CS2M.Mods;
 using CS2M.Util;
 using LiteNetLib;
 using System;
@@ -397,6 +398,22 @@ namespace CS2M.Networking
             command.SenderId = playerId;
             if (!JoinerInput.Prepare(command, state))
             {
+                return;
+            }
+
+            string refused = DlcGuard.FindRefused(command, state.ExtraDlcs);
+            if (refused != null)
+            {
+                RateLimitedLog.Warn($"dlc:{playerId}", $"Refused {type.Name} from player {playerId}: this game doesn't have {refused}");
+                if (state.RefusalNotices.TryTake())
+                {
+                    SendToClient(peer, new ChatMessageCommand
+                    {
+                        Username = NetworkInterface.Instance.LocalPlayer.Username,
+                        Message = "Your last change uses something the host's game doesn't have, so only you can see it. Remove it, or use Resync."
+                    });
+                }
+
                 return;
             }
 

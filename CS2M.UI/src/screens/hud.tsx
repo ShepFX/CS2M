@@ -8,7 +8,7 @@ import mod from "../../mod.json";
 import styles from "./hud.module.scss";
 import {ResyncButton, ResyncStatus} from "./resync";
 import {DriftBadge, DriftNotice} from "./desync";
-import {DisconnectNotice, PlayerActions} from "./moderation";
+import {BannedPlayers, DisconnectNotice, PlayerActions} from "./moderation";
 
 interface Player {
     n: string;   // name
@@ -91,6 +91,7 @@ export const MultiplayerHud = () => {
                     </div>
                 ))}
             </div>
+            {players.some(p => p.me && p.n.endsWith(" (host)")) && <BannedPlayers/>}
             <div className={styles.messages}>
                 {messages.slice(-VISIBLE_MESSAGES).map((message, i) => message.user === "CS2M" ? (
                     // notices (joined, left, server started) without a sender

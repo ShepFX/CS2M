@@ -6,6 +6,7 @@ import styles from "./hud.module.scss";
 import {format} from "../util/format";
 
 const isHostBinding = bindValue<boolean>(mod.id, 'IsHost', false);
+const banCountBinding = bindValue<number>(mod.id, 'BanCount', 0);
 const noticeBinding = bindValue<string>(mod.id, 'DisconnectNotice', '');
 
 // Host only: kick or ban one player from their row in the HUD. Ban asks to confirm first.
@@ -40,6 +41,22 @@ export const PlayerActions = ({id, name}: {id: number, name: string}) => {
                     <button className={styles.action} onClick={close}>✕</button>
                 </>
             )}
+        </div>
+    );
+}
+
+// Host only: lets everyone banned from this PC's sessions join again. The addresses are never shown, so it's all or none.
+export const BannedPlayers = () => {
+    const {translate} = useLocalization();
+    const count = useValue(banCountBinding);
+    if (count <= 0) {
+        return null;
+    }
+
+    return (
+        <div className={styles.bans}>
+            <span className={styles.confirm}>{format(translate("CS2M.UI.Moderation.Banned"), {N: count})}</span>
+            <button className={styles.action} onClick={() => trigger(mod.id, "ClearBans")}>{translate("CS2M.UI.Moderation.Unban")}</button>
         </div>
     );
 }

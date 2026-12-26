@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using CS2M.API.Commands;
 using CS2M.BaseGame.Commands;
 using Game;
+using Game.Prefabs;
 using Game.Tools;
 using Game.Zones;
 using Unity.Collections;
@@ -20,10 +21,14 @@ namespace CS2M.BaseGame.Systems
 
         private readonly Dictionary<string, float> _recentlySent = new Dictionary<string, float>();
         private EntityQuery _tempBlocks;
+        private ZoneSystem _zoneSystem;
+        private PrefabSystem _prefabSystem;
 
         protected override void OnCreate()
         {
             base.OnCreate();
+            _zoneSystem = World.GetOrCreateSystemManaged<ZoneSystem>();
+            _prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
             _tempBlocks = GetEntityQuery(
                 ComponentType.ReadOnly<Temp>(),
                 ComponentType.ReadOnly<Block>(),
@@ -80,7 +85,7 @@ namespace CS2M.BaseGame.Systems
                         _recentlySent.Clear();
                     }
 
-                    Command.SendToAll(new ZoneCellsCommand
+                    var command = new ZoneCellsCommand
                     {
                         PosX = block.m_Position.x,
                         PosY = block.m_Position.y,
@@ -88,10 +93,15 @@ namespace CS2M.BaseGame.Systems
                         DirX = block.m_Direction.x,
                         DirY = block.m_Direction.y,
                         SizeX = block.m_Size.x,
-                        SizeY = block.m_Size.y,
-                        Cells = indices.ToArray(),
-                        Zones = zones.ToArray()
-                    });
+                        SizeY = block.m_Size.y
+                    };
+                    ZoneLookup.Write(command, indices, zones, _zoneSystem, _prefabSystem);
+                    if (command.Cells.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    Command.SendToAll(command);
                     BaseGameLog.Info($"Zoning sent: {indices.Count} cells on block at {block.m_Position}");
                 }
             }

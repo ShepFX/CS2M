@@ -24,13 +24,13 @@ namespace CS2M.Test
         }
 
         [Test]
-        public void SameDlcs()
+        public void ExtraDlcs()
         {
-            Assert.That(CompatRules.SameDlcs(new[] { 1, 2 }, new[] { 2, 1 }), Is.True);
-            Assert.That(CompatRules.SameDlcs(new[] { 1, 2, 2 }, new[] { 1, 2 }), Is.True);
-            Assert.That(CompatRules.SameDlcs(new[] { 1, 1 }, new[] { 1, 2 }), Is.False);
-            Assert.That(CompatRules.SameDlcs(new[] { 1 }, new[] { 1, 2 }), Is.False);
-            Assert.That(CompatRules.SameDlcs(new int[0], null), Is.True);
+            Assert.That(CompatRules.ExtraDlcs(new[] { 1, 2 }, new[] { 2, 1, 1 }), Is.Empty);
+            Assert.That(CompatRules.ExtraDlcs(new[] { 1, 2, 2 }, new[] { 1 }), Is.EquivalentTo(new[] { 2 }));
+            Assert.That(CompatRules.ExtraDlcs(new[] { 1 }, new[] { 1, 2 }), Is.Empty);
+            Assert.That(CompatRules.ExtraDlcs(new[] { 3 }, null), Is.EquivalentTo(new[] { 3 }));
+            Assert.That(CompatRules.ExtraDlcs(null, new[] { 3 }), Is.Empty);
         }
 
         [TestCase("JadeRoadRadio", true)]

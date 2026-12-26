@@ -33,7 +33,8 @@ Players can mix stores in one session (not tested between stores yet) as long as
 - the same game release (e.g. `1.6.2f1`). The build numbers after it may differ between stores. If one store gets
   a patch later than the other, wait until both have it;
 - the same CS2M version;
-- the same DLCs, except music packs, which players may differ on.
+- every DLC the host has, except music packs. A joiner may have more: the host refuses what they build from DLCs it
+  doesn't have, and tells them.
 
 A CS2M build targets the game release it was compiled against. Other releases may work, but a game patch can break
 it until it's rebuilt.
@@ -62,10 +63,11 @@ One player hosts and the others join. The host's game is the authority for the c
   again by itself: up to five attempts over about two minutes, with a **Cancel** button. The host's city is
   downloaded again, so changes made while disconnected are lost. Loading another city or going to the main menu
   stops it.
-- **Game speed.** Speed changes are shared. Opening a menu or switching away from the game no longer pauses the
-  session; the player shows as "in menu" or "away" instead.
+- **Game speed.** Speed changes are shared. Opening a menu, starting to host or switching away from the game
+  doesn't pause the session; the player shows as "in menu" or "away" instead. Someone who joins follows the
+  host's speed, whether or not their own game is set to pause after loading.
 - **In-game HUD.** Shows the players in the session with their cursor colours and what they are doing, the chat,
-  and for the host a kick/ban action per player. Other players' cursors are drawn in the world with their name.
+  and for the host a kick/ban action per player and a button to lift all bans. Other players' cursors are drawn in the world with their name.
 
 ## Settings
 

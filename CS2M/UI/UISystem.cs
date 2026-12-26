@@ -52,6 +52,7 @@ namespace CS2M.UI
         // In-game HUD
         private ValueBinding<bool> _hudCollapsed;
         private ValueBinding<string> _disconnectNotice;
+        private ValueBinding<int> _banCount;
         private ValueBinding<bool> _isHost;
         // "2/5" while reconnecting (attempt/attempts), else empty
         private ValueBinding<string> _reconnecting;
@@ -96,6 +97,12 @@ namespace CS2M.UI
             if (isHost != _isHost.value)
             {
                 _isHost.Update(isHost);
+            }
+
+            int banCount = NetworkInterface.Instance.BanCount;
+            if (banCount != _banCount.value)
+            {
+                _banCount.Update(banCount);
             }
 
             LocalPlayer localPlayer = NetworkInterface.Instance.LocalPlayer;
@@ -208,6 +215,7 @@ namespace CS2M.UI
                 }
             }));
             AddBinding(new TriggerBinding(Mod.Name, "ClearBans", () => NetworkInterface.Instance.ClearBans()));
+            AddBinding(_banCount = new ValueBinding<int>(Mod.Name, "BanCount", 0));
             AddBinding(new TriggerBinding(Mod.Name, "DismissDisconnectNotice", () =>
             {
                 NetworkInterface.DisconnectNotice = null;

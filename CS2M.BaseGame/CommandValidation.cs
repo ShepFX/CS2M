@@ -456,7 +456,9 @@ namespace CS2M.BaseGame
         public static bool Validate(ZoneCellsCommand c)
         {
             if (!Inbound.InMap(c.PosX, c.PosY, c.PosZ) || !Inbound.Finite(c.DirX) || !Inbound.Finite(c.DirY) ||
-                c.SizeX <= 0 || c.SizeY <= 0 || c.SizeX > 256 || c.SizeY > 256 || c.Cells == null || c.Zones == null)
+                c.SizeX <= 0 || c.SizeY <= 0 || c.SizeX > 256 || c.SizeY > 256 || c.Cells == null || c.Zones == null ||
+                c.ZoneNames == null || c.ZoneNames.Length > c.Zones.Length ||
+                Array.Exists(c.ZoneNames, name => name == null || !Inbound.PrefabName(name)))
             {
                 return false;
             }

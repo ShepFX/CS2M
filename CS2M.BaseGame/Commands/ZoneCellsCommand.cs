@@ -23,8 +23,13 @@ namespace CS2M.BaseGame.Commands
         public int[] Cells { get; set; }
 
         /// <summary>
-        ///     ZoneType index for each entry in Cells.
+        ///     Index into ZoneNames for each entry in Cells.
         /// </summary>
         public ushort[] Zones { get; set; }
+
+        /// <summary>
+        ///     The zones' prefab names, empty for unzoned (see ZoneLookup).
+        /// </summary>
+        public string[] ZoneNames { get; set; }
     }
 }

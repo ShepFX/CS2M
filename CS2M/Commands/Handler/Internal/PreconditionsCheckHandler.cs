@@ -73,6 +73,7 @@ namespace CS2M.Commands.Handler.Internal
             if (result.Errors == PreconditionsUtil.Errors.NONE)
             {
                 guard.RecordSuccess(state.Address);
+                state.ExtraDlcs = CompatRules.ExtraDlcs(command.DlcIds, DlcCompat.RequiredDLCsForSync);
                 NetworkInterface.Instance.LocalPlayer.SendToClient(peer, new PreconditionsSuccessCommand());
 
                 // Add the new player as a connected player (sends the city)

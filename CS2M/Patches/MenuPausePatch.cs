@@ -18,6 +18,7 @@ namespace CS2M.Patches
         private static readonly FieldInfo Barrier = AccessTools.Field(typeof(TimeUISystem), "m_SimulationPausedBarrierBinding");
         private static readonly FieldInfo Simulation = AccessTools.Field(typeof(TimeUISystem), "m_SimulationSystem");
         private static readonly FieldInfo UnpausedBefore = AccessTools.Field(typeof(TimeUISystem), "m_UnpausedBeforeForcedPause");
+        private static readonly FieldInfo SpeedBefore = AccessTools.Field(typeof(TimeUISystem), "m_SpeedBeforePause");
 
         public static void Apply(Harmony harmony)
         {
@@ -35,6 +36,14 @@ namespace CS2M.Patches
         public static void Prefix(TimeUISystem __instance, out float __state)
         {
             __state = (Simulation.GetValue(__instance) as SimulationSystem)?.selectedSpeed ?? 0f;
+
+            // Hosting starts from the pause menu, so the game has already paused itself by then. It notes that the
+            // city was running: carry on at the speed it had. A pause of the player's own has no such note.
+            if (__state == 0f && Command.CurrentRole != MultiplayerRole.None &&
+                UnpausedBefore?.GetValue(__instance) is true && SpeedBefore?.GetValue(__instance) is float before)
+            {
+                __state = before;
+            }
         }
 
         public static void Postfix(TimeUISystem __instance, float __state)
