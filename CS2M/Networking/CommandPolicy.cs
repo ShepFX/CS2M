@@ -59,6 +59,7 @@ namespace CS2M.Networking
             typeof(DesyncReportCommand),
             // Presence
             typeof(CursorCommand),
+            typeof(PingCommand),
             typeof(ChatMessageCommand),
         };
 

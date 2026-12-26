@@ -73,6 +73,11 @@ namespace CS2M.Networking
         public TokenBucket Chat { get; } = new TokenBucket(5, 0.5);
 
         /// <summary>
+        ///     Map pings: one a second, a little more than the mod itself sends (PingSystem).
+        /// </summary>
+        public TokenBucket Pings { get; } = new TokenBucket(3, 1);
+
+        /// <summary>
         ///     Resync requests from this player (each one costs the host a full save).
         /// </summary>
         public Stopwatch LastResync { get; } = new Stopwatch();
