@@ -3,6 +3,7 @@ using CS2M.API.Commands;
 using CS2M.BaseGame.Commands;
 using Game;
 using Game.Common;
+using Game.Prefabs;
 using Game.Tools;
 using Game.Zones;
 using Unity.Collections;
@@ -22,10 +23,12 @@ namespace CS2M.BaseGame.Systems
         private const float IndexCellSize = 1f;
 
         private EntityQuery _blocks;
+        private PrefabSystem _prefabSystem;
 
         protected override void OnCreate()
         {
             base.OnCreate();
+            _prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
             _blocks = GetEntityQuery(
                 ComponentType.ReadOnly<Block>(),
                 ComponentType.ReadOnly<Cell>(),
@@ -70,19 +73,20 @@ namespace CS2M.BaseGame.Systems
                 return;
             }
 
+            ZoneType?[] zones = ZoneLookup.Read(command, EntityManager, _prefabSystem);
             // the handler made Cells and Zones the same length
             DynamicBuffer<Cell> cells = EntityManager.GetBuffer<Cell>(target);
             int count = System.Math.Min(command.Cells.Length, command.Zones.Length);
             for (int i = 0; i < count; i++)
             {
                 int index = command.Cells[i];
-                if (index < 0 || index >= cells.Length)
+                if (index < 0 || index >= cells.Length || command.Zones[i] >= zones.Length ||
+                    !(zones[command.Zones[i]] is ZoneType zone))
                 {
                     continue;
                 }
 
                 Cell cell = cells[index];
-                var zone = new ZoneType { m_Index = command.Zones[i] };
                 if ((cell.m_State & CellFlags.Overridden) != 0)
                 {
                     if (cell.m_Zone.Equals(zone))

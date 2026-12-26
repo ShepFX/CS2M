@@ -68,6 +68,13 @@ namespace CS2M.BaseGame
                     }
 
                     break;
+                case ZoneCellsCommand zoning:
+                    foreach (string zone in zoning.ZoneNames ?? new string[0])
+                    {
+                        Add(names, zone);
+                    }
+
+                    break;
                 case TransitLineCommand line:
                     Add(names, line.Prefab);
                     break;

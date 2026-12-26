@@ -15,9 +15,13 @@ namespace CS2M.BaseGame.Systems
 
         private const float HostRepeat = 5f;
 
+        // The game sets its own speed (paused or running) shortly after a city has loaded
+        private const float SettleTime = 2f;
+
         private SimulationSystem _simulationSystem;
         private float _known = -1f;
         private float _lastHostSend;
+        private float _loadedAt = float.NegativeInfinity;
 
         protected override void OnCreate()
         {
@@ -29,6 +33,7 @@ namespace CS2M.BaseGame.Systems
         {
             base.OnGameLoadingComplete(purpose, mode);
             _known = -1f;
+            _loadedAt = UnityEngine.Time.realtimeSinceStartup;
         }
 
         protected override void OnUpdate()
@@ -39,8 +44,16 @@ namespace CS2M.BaseGame.Systems
                 return;
             }
 
+            float now = UnityEngine.Time.realtimeSinceStartup;
+            bool settling = Command.CurrentRole == MultiplayerRole.Client && now - _loadedAt < SettleTime;
             while (Pending.TryDequeue(out SpeedCommand command))
             {
+                if (settling)
+                {
+                    // The host repeats its speed every few seconds
+                    continue;
+                }
+
                 try
                 {
                     if (command.Speed != _simulationSystem.selectedSpeed)
@@ -59,7 +72,6 @@ namespace CS2M.BaseGame.Systems
             }
 
             float speed = _simulationSystem.selectedSpeed;
-            float now = UnityEngine.Time.realtimeSinceStartup;
             // A joiner's city starts paused or running depending on their own settings. That isn't a change they
             // made, so a joiner follows the host's speed first and only shares changes after that.
             bool following = Command.CurrentRole == MultiplayerRole.Client && _known < 0f;

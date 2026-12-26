@@ -48,6 +48,7 @@ namespace CS2M.BaseGame.Systems
         private const int ZoneResyncFrames = 90;
 
         private PrefabSystem _prefabSystem;
+        private ZoneSystem _zoneSystem;
         private EntityQuery _createdEdges;
         private EntityQuery _deletedEdges;
         private EntityQuery _deletedNodes;
@@ -60,6 +61,7 @@ namespace CS2M.BaseGame.Systems
         {
             base.OnCreate();
             _prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
+            _zoneSystem = World.GetOrCreateSystemManaged<ZoneSystem>();
             _createdEdges = GetEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Edge>(), ComponentType.ReadOnly<Curve>(), ComponentType.ReadOnly<Created>() },
@@ -231,13 +233,17 @@ namespace CS2M.BaseGame.Systems
                     }
 
                     Block block = EntityManager.GetComponentData<Block>(entity);
-                    Command.SendToAll(new ZoneCellsCommand
+                    var command = new ZoneCellsCommand
                     {
                         PosX = block.m_Position.x, PosY = block.m_Position.y, PosZ = block.m_Position.z,
                         DirX = block.m_Direction.x, DirY = block.m_Direction.y,
-                        SizeX = block.m_Size.x, SizeY = block.m_Size.y,
-                        Cells = indices.ToArray(), Zones = zones.ToArray()
-                    });
+                        SizeX = block.m_Size.x, SizeY = block.m_Size.y
+                    };
+                    ZoneLookup.Write(command, indices, zones, _zoneSystem, _prefabSystem);
+                    if (command.Cells.Length > 0)
+                    {
+                        Command.SendToAll(command);
+                    }
                 }
             }
         }

@@ -15,6 +15,8 @@ namespace CS2M.Test
             }), Is.EquivalentTo(new[] { "a", "b" }));
             Assert.That(NewContent.PrefabNames(new NetDiffCommand { CreatedEdges = new[] { new EdgeData { Prefab = "road" } } }),
                 Is.EquivalentTo(new[] { "road" }));
+            Assert.That(NewContent.PrefabNames(new ZoneCellsCommand { ZoneNames = new[] { "", "zone" } }),
+                Is.EquivalentTo(new[] { "zone" }));
             Assert.That(NewContent.PrefabNames(new AreaChangeCommand
             {
                 Created = new[] { new AreaData { Prefab = "new" } },
@@ -31,6 +33,7 @@ namespace CS2M.Test
             Assert.That(NewContent.PrefabNames(new RoadUpgradeCommand()), Is.Empty);
             Assert.That(NewContent.PrefabNames(new AreaChangeCommand()), Is.Empty);
             Assert.That(NewContent.PrefabNames(new TransitLineCommand()), Is.Empty);
+            Assert.That(NewContent.PrefabNames(new ZoneCellsCommand()), Is.Empty);
             Assert.That(NewContent.PrefabNames(new BulldozeCommand()), Is.Empty);
         }
     }
