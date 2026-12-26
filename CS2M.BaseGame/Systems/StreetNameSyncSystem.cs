@@ -4,6 +4,7 @@ using CS2M.BaseGame.Commands;
 using Game;
 using Game.Common;
 using Game.Net;
+using Game.Prefabs;
 using Game.Tools;
 using Unity.Collections;
 using Unity.Entities;
@@ -212,6 +213,22 @@ namespace CS2M.BaseGame.Systems
             {
                 // not drawn yet for a street this new
                 return false;
+            }
+
+            // how many names there are depends on the game's language: one this game doesn't have can't be shown
+            Entity prefab = EntityManager.HasComponent<PrefabRef>(aggregate)
+                ? EntityManager.GetComponentData<PrefabRef>(aggregate).m_Prefab
+                : Entity.Null;
+            if (prefab != Entity.Null && EntityManager.HasBuffer<LocalizationCount>(prefab))
+            {
+                DynamicBuffer<LocalizationCount> counts = EntityManager.GetBuffer<LocalizationCount>(prefab, true);
+                for (int i = 0; i < counts.Length && i < street.Indices.Length; i++)
+                {
+                    if (street.Indices[i] >= counts[i].m_Count)
+                    {
+                        return true;
+                    }
+                }
             }
 
             bool changed = false;

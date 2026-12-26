@@ -33,6 +33,7 @@ namespace CS2M.BaseGame
             typeof(BudgetFiguresCommand),
             typeof(DistrictNamesCommand),
             typeof(StreetNamesCommand),
+            typeof(AlertsCommand),
             typeof(ProgressionCommand),
             typeof(DevTreeCommand),
             typeof(MapTilesCommand),

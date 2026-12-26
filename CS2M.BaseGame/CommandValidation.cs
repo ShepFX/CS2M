@@ -110,6 +110,22 @@ namespace CS2M.BaseGame
             return true;
         }
 
+        public static bool Validate(AlertsCommand c)
+        {
+            if (c.Icons == null || c.Icons.Length > Inbound.MaxListEntries ||
+                !Array.TrueForAll(c.Icons, icon => !string.IsNullOrEmpty(icon) && Inbound.PrefabName(icon)))
+            {
+                return false;
+            }
+
+            bool Alert(AlertData a) => a.Owner != null && a.Owner.Kind != 0 && Inbound.Ref(a.Owner) &&
+                                       a.Icon >= 0 && a.Icon < c.Icons.Length &&
+                                       (a.Location == null || Inbound.InMap(a.Location));
+            c.Added = Inbound.Filter(c.Added, Inbound.MaxListEntries, Alert, "Alerts") ?? new AlertData[0];
+            c.Removed = Inbound.Filter(c.Removed, Inbound.MaxListEntries, Alert, "Removed alerts") ?? new AlertData[0];
+            return true;
+        }
+
         public static bool Validate(StreetNamesCommand c)
         {
             c.Streets = Inbound.Filter(c.Streets, Inbound.MaxListEntries,
