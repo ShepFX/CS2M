@@ -28,6 +28,10 @@ namespace CS2M.UI
         private ValueBinding<int> _downloadSpeed;
 
         private GameMode _gameMode = GameMode.Other;
+
+        // A screen number the game doesn't use, so it shows none of its own while a CS2M screen is open
+        private const int OwnScreen = 99;
+
         private ValueBinding<bool> _hostMenuVisible;
         private ValueBinding<int> _hostPort;
 
@@ -132,6 +136,17 @@ namespace CS2M.UI
                 }
 
                 _lobbyStatus.Update(result.Value.Status);
+            }
+
+            // Escape makes the game switch to its own screen without telling us: close ours, or both are drawn
+            if (_hostMenuVisible.value && _activeGameScreenBinding.value != (GameScreenUISystem.GameScreen)OwnScreen)
+            {
+                _hostMenuVisible.Update(false);
+            }
+
+            if (_joinMenuVisible.value && _activeMenuScreenBinding.value != OwnScreen)
+            {
+                _joinMenuVisible.Update(false);
             }
 
             // The playset arrives asynchronously, so keep the local mod list fresh while the join menu is open
@@ -274,13 +289,13 @@ namespace CS2M.UI
             {
                 EnabledMods.RefreshPlayset(true);
                 UpdateLocalMods();
-                _activeMenuScreenBinding.Update(99);
+                _activeMenuScreenBinding.Update(OwnScreen);
                 _joinMenuVisible.Update(true);
                 RefreshLobby();
             }
             else if (_gameMode == GameMode.Game)
             {
-                _activeGameScreenBinding.Update((GameScreenUISystem.GameScreen)99);
+                _activeGameScreenBinding.Update((GameScreenUISystem.GameScreen)OwnScreen);
                 _hostMenuVisible.Update(true);
             }
         }
