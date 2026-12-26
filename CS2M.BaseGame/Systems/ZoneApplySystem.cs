@@ -44,23 +44,27 @@ namespace CS2M.BaseGame.Systems
                 return;
             }
 
-            // blocks indexed by position once for this frame's commands; each lookup then checks the few blocks
-            // within a metre instead of every block in the city
-            Dictionary<long, List<int>> index = null;
-            using (NativeArray<Entity> entities = _blocks.ToEntityArray(Allocator.Temp))
-            using (NativeArray<Block> blocks = _blocks.ToComponentDataArray<Block>(Allocator.Temp))
+            var commands = new List<ZoneCellsCommand>();
+            while (Pending.TryDequeue(out ZoneCellsCommand command))
             {
-                while (Pending.TryDequeue(out ZoneCellsCommand command))
+                commands.Add(command);
+            }
+
+            if (commands.Count == 0)
+            {
+                return;
+            }
+
+            Entity[] targets = FindBlocks(commands);
+            for (int i = 0; i < commands.Count; i++)
+            {
+                try
                 {
-                    try
-                    {
-                        index ??= Index(blocks);
-                        Apply(FindBlock(index, entities, blocks, command), command);
-                    }
-                    catch (System.Exception e)
-                    {
-                        Inbound.Failed(nameof(ZoneApplySystem), e);
-                    }
+                    Apply(targets[i], commands[i]);
+                }
+                catch (System.Exception e)
+                {
+                    Inbound.Failed(nameof(ZoneApplySystem), e);
                 }
             }
         }
@@ -112,54 +116,62 @@ namespace CS2M.BaseGame.Systems
 
         private static long Key(int x, int z) => ((long)x << 32) | (uint)z;
 
-        private static Dictionary<long, List<int>> Index(NativeArray<Block> blocks)
+        /// <summary>
+        ///     The block of each command, or Entity.Null. The few commands are indexed by position, not the city's
+        ///     blocks, so a big city costs one lookup per block and no memory.
+        /// </summary>
+        private Entity[] FindBlocks(List<ZoneCellsCommand> commands)
         {
-            var index = new Dictionary<long, List<int>>(blocks.Length);
-            for (int i = 0; i < blocks.Length; i++)
+            var found = new Entity[commands.Count];
+            var index = new Dictionary<long, List<int>>();
+            for (int i = 0; i < commands.Count; i++)
             {
-                float3 p = blocks[i].m_Position;
-                long key = Key((int)math.floor(p.x / IndexCellSize), (int)math.floor(p.z / IndexCellSize));
-                if (!index.TryGetValue(key, out List<int> list))
+                int cx = (int)math.floor(commands[i].PosX / IndexCellSize);
+                int cz = (int)math.floor(commands[i].PosZ / IndexCellSize);
+                // the match distance (0.1 m) is less than a cell, so the neighbouring cells cover it
+                for (int dx = -1; dx <= 1; dx++)
                 {
-                    index[key] = list = new List<int>(1);
-                }
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        long key = Key(cx + dx, cz + dz);
+                        if (!index.TryGetValue(key, out List<int> list))
+                        {
+                            index[key] = list = new List<int>(1);
+                        }
 
-                list.Add(i);
+                        list.Add(i);
+                    }
+                }
             }
 
-            return index;
-        }
-
-        private static Entity FindBlock(Dictionary<long, List<int>> index, NativeArray<Entity> entities, NativeArray<Block> blocks,
-            ZoneCellsCommand command)
-        {
-            var position = new float3(command.PosX, command.PosY, command.PosZ);
-            var direction = new float2(command.DirX, command.DirY);
-            // the match distance (0.1 m) is less than a cell, so the neighbouring cells cover it
-            int cx = (int)math.floor(position.x / IndexCellSize), cz = (int)math.floor(position.z / IndexCellSize);
-            for (int dx = -1; dx <= 1; dx++)
+            using (NativeArray<Entity> entities = _blocks.ToEntityArray(Allocator.Temp))
+            using (NativeArray<Block> blocks = _blocks.ToComponentDataArray<Block>(Allocator.Temp))
             {
-                for (int dz = -1; dz <= 1; dz++)
+                for (int b = 0; b < blocks.Length; b++)
                 {
-                    if (!index.TryGetValue(Key(cx + dx, cz + dz), out List<int> list))
+                    Block block = blocks[b];
+                    if (!index.TryGetValue(Key((int)math.floor(block.m_Position.x / IndexCellSize),
+                            (int)math.floor(block.m_Position.z / IndexCellSize)), out List<int> near))
                     {
                         continue;
                     }
 
-                    foreach (int i in list)
+                    foreach (int i in near)
                     {
-                        Block block = blocks[i];
-                        if (block.m_Size.x == command.SizeX && block.m_Size.y == command.SizeY &&
-                            math.distancesq(block.m_Position, position) < 0.01f &&
-                            math.dot(block.m_Direction, direction) > 0.999f)
+                        if (found[i] == Entity.Null && Matches(block, commands[i]))
                         {
-                            return entities[i];
+                            found[i] = entities[b];
                         }
                     }
                 }
             }
 
-            return Entity.Null;
+            return found;
         }
+
+        private static bool Matches(Block block, ZoneCellsCommand command) =>
+            block.m_Size.x == command.SizeX && block.m_Size.y == command.SizeY &&
+            math.distancesq(block.m_Position, new float3(command.PosX, command.PosY, command.PosZ)) < 0.01f &&
+            math.dot(block.m_Direction, new float2(command.DirX, command.DirY)) > 0.999f;
     }
 }
