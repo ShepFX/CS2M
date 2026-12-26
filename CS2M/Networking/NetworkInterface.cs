@@ -68,9 +68,18 @@ namespace CS2M.Networking
         public readonly PlayerPermissions Permissions = new();
 
         /// <summary>
+        ///     Host: tells a player what they may do.
+        /// </summary>
+        /// <remarks>An overload, because ILRepack can't resolve a default value of an enum from CS2M.BaseGame.</remarks>
+        public void SendPermissions(RemotePlayer player)
+        {
+            SendPermissions(player, Permission.None);
+        }
+
+        /// <summary>
         ///     Host: tells a player what they may do, and what a refused change needed.
         /// </summary>
-        public void SendPermissions(RemotePlayer player, Permission refused = Permission.None)
+        public void SendPermissions(RemotePlayer player, Permission refused)
         {
             SendToClient(player, new PermissionsCommand
             {

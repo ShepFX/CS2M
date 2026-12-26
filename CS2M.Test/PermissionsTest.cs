@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using CS2M.API.Commands;
 using CS2M.BaseGame;
 using CS2M.BaseGame.Commands;
@@ -85,12 +86,27 @@ namespace CS2M.Test
         {
             // these don't change it, or are only sent by the host (CommandPolicy refuses them from a joiner)
             var free = new HashSet<Type> { typeof(CursorCommand), typeof(DesyncReportCommand) };
-            IEnumerable<Type> commands = typeof(RoadCommand).Assembly.GetTypes()
-                .Where(type => typeof(CommandBase).IsAssignableFrom(type) && !type.IsAbstract && CommandPolicy.IsJoinerCommand(type));
+            List<Type> commands = LoadableTypes(typeof(RoadCommand).Assembly)
+                .Where(type => typeof(CommandBase).IsAssignableFrom(type) && !type.IsAbstract && CommandPolicy.IsJoinerCommand(type))
+                .ToList();
+            Assert.That(commands, Is.Not.Empty);
             foreach (Type type in commands)
             {
                 var command = (CommandBase)Activator.CreateInstance(type);
                 Assert.That(Permissions.Needed(command) == Permission.None, Is.EqualTo(free.Contains(type)), type.Name);
+            }
+        }
+
+        // some of the game systems can't be loaded outside the game; the commands can
+        private static IEnumerable<Type> LoadableTypes(Assembly assembly)
+        {
+            try
+            {
+                return assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException e)
+            {
+                return e.Types.Where(type => type != null);
             }
         }
 
