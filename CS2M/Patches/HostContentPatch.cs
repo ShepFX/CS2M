@@ -2,6 +2,7 @@ using System.Reflection;
 using CS2M.BaseGame;
 using Game.Prefabs;
 using Game.Tools;
+using Game.UI;
 using Game.UI.InGame;
 using HarmonyLib;
 using Unity.Collections;
