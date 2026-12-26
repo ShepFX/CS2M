@@ -56,6 +56,9 @@ One player hosts and the others join. The host's game is the authority for the c
   commands, and rebuilt by the other games. A joiner's command goes to the host, which checks who sent it
   and validates it before applying it and relaying it to the other joiners. Command types a joiner may send are
   listed in `CS2M/Networking/CommandPolicy.cs`; every other type only travels from the host to joiners.
+- **Connections.** Pipes and power lines that end at a building are tied to that building's own connection point in
+  every game. This is checked again shortly after other players' building work and when a session starts, which also
+  repairs older ones that only look connected.
 - **Simulation.** What the simulation decides stays with the host: buildings that grow, level up, are abandoned,
   burn down or are cleared away, street and district names, money, taxes, budgets, map tiles and progression (XP,
   milestones, development tree, loans). Joiners copy the host's values, and see the host's population, happiness,

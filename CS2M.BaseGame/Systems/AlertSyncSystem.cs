@@ -28,9 +28,32 @@ namespace CS2M.BaseGame.Systems
         public static readonly InboundQueue<AlertsCommand> Pending = new InboundQueue<AlertsCommand>("AlertSyncSystem", 1024, 64);
 
         private const float SendInterval = 2f;
-        private const float CompleteInterval = 30f;
+        private const float CompleteInterval = 300f;
         private const float ShowInterval = 1f;
         private const int AlertsPerCommand = 500;
+
+        // joiner: a power cut can put an icon on thousands of buildings at once
+        private const int ChangesPerPass = 500;
+
+        // an owner can show the same icon twice, the second time at its secondary location
+        private readonly struct IconKey : IEquatable<IconKey>
+        {
+            public readonly Entity Owner;
+            public readonly Entity Prefab;
+            public readonly bool Secondary;
+
+            public IconKey(Entity owner, Entity prefab, bool secondary)
+            {
+                Owner = owner;
+                Prefab = prefab;
+                Secondary = secondary;
+            }
+
+            public IconFlags Flags => Secondary ? IconFlags.SecondaryLocation : default;
+            public bool Equals(IconKey other) => Owner == other.Owner && Prefab == other.Prefab && Secondary == other.Secondary;
+            public override bool Equals(object other) => other is IconKey key && Equals(key);
+            public override int GetHashCode() => unchecked((Owner.GetHashCode() * 31 + Prefab.GetHashCode()) * 2 + (Secondary ? 1 : 0));
+        }
 
         private struct Shown
         {
@@ -56,11 +79,11 @@ namespace CS2M.BaseGame.Systems
         private readonly Dictionary<Entity, bool> _shared = new Dictionary<Entity, bool>();
 
         // host: what the joiners were told
-        private Dictionary<KeyValuePair<Entity, Entity>, KeyValuePair<AlertData, string>> _sent;
+        private Dictionary<IconKey, KeyValuePair<AlertData, string>> _sent;
         private float _lastSend;
         private float _lastComplete;
 
-        // joiner: the host's icons; null until the first complete list
+        // joiner: the host's icons, starting with those in the city it sent
         private Dictionary<string, Wanted> _wanted;
         private Dictionary<string, Wanted> _incoming;
         private float _lastShow;
@@ -97,12 +120,13 @@ namespace CS2M.BaseGame.Systems
 
                     break;
                 case MultiplayerRole.Client:
+                    _wanted ??= FromCity();
                     while (Pending.TryDequeue(out AlertsCommand command))
                     {
                         Receive(command);
                     }
 
-                    if (_wanted != null && now - _lastShow >= ShowInterval)
+                    if (now - _lastShow >= ShowInterval)
                     {
                         _lastShow = now;
                         Show();
@@ -124,9 +148,9 @@ namespace CS2M.BaseGame.Systems
         /// <summary>
         ///     The warning icons in this city now, by owner and icon prefab.
         /// </summary>
-        private Dictionary<KeyValuePair<Entity, Entity>, Shown> Read()
+        private Dictionary<IconKey, Shown> Read()
         {
-            var icons = new Dictionary<KeyValuePair<Entity, Entity>, Shown>();
+            var icons = new Dictionary<IconKey, Shown>();
             using (NativeArray<Entity> owners = _owners.ToEntityArray(Allocator.Temp))
             {
                 foreach (Entity owner in owners)
@@ -144,13 +168,14 @@ namespace CS2M.BaseGame.Systems
 
                         Icon icon = EntityManager.GetComponentData<Icon>(entity);
                         Entity prefab = EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab;
-                        if (icon.m_ClusterLayer != IconClusterLayer.Default || icon.m_Priority < IconPriority.Problem ||
+                        if (icon.m_ClusterLayer != IconClusterLayer.Default || icon.m_Priority < IconPriority.Info ||
                             !IsShared(prefab))
                         {
                             continue;
                         }
 
-                        icons[new KeyValuePair<Entity, Entity>(owner, prefab)] = new Shown
+                        bool secondary = (icon.m_Flags & IconFlags.SecondaryLocation) != 0;
+                        icons[new IconKey(owner, prefab, secondary)] = new Shown
                         {
                             Icon = entity,
                             Priority = icon.m_Priority,
@@ -190,8 +215,8 @@ namespace CS2M.BaseGame.Systems
 
         private void Send(float now)
         {
-            var current = new Dictionary<KeyValuePair<Entity, Entity>, KeyValuePair<AlertData, string>>();
-            foreach (KeyValuePair<KeyValuePair<Entity, Entity>, Shown> icon in Read())
+            var current = new Dictionary<IconKey, KeyValuePair<AlertData, string>>();
+            foreach (KeyValuePair<IconKey, Shown> icon in Read())
             {
                 if (_sent != null && _sent.TryGetValue(icon.Key, out KeyValuePair<AlertData, string> known) &&
                     known.Key.Priority == (byte)icon.Value.Priority)
@@ -200,13 +225,13 @@ namespace CS2M.BaseGame.Systems
                     continue;
                 }
 
-                NetRef owner = NetRefs.Describe(EntityManager, icon.Key.Key, _prefabSystem);
-                string name = PrefabLookup.Name(_prefabSystem, icon.Key.Value);
+                NetRef owner = NetRefs.Describe(EntityManager, icon.Key.Owner, _prefabSystem);
+                string name = PrefabLookup.Name(_prefabSystem, icon.Key.Prefab);
                 if (owner.Kind != 0 && name != null)
                 {
                     current[icon.Key] = new KeyValuePair<AlertData, string>(new AlertData
                     {
-                        Owner = owner, Priority = (byte)icon.Value.Priority,
+                        Owner = owner, Priority = (byte)icon.Value.Priority, Secondary = icon.Key.Secondary,
                         Location = icon.Value.Elsewhere ? NetRefs.F(icon.Value.Location) : null
                     }, name);
                 }
@@ -258,7 +283,8 @@ namespace CS2M.BaseGame.Systems
 
                 return new AlertData
                 {
-                    Owner = alert.Key.Owner, Icon = index, Priority = alert.Key.Priority, Location = alert.Key.Location
+                    Owner = alert.Key.Owner, Icon = index, Priority = alert.Key.Priority,
+                    Secondary = alert.Key.Secondary, Location = alert.Key.Location
                 };
             }).ToArray();
 
@@ -268,6 +294,32 @@ namespace CS2M.BaseGame.Systems
         }
 
         // ---------- joiner ----------
+
+        private Dictionary<string, Wanted> FromCity()
+        {
+            var alerts = new Dictionary<string, Wanted>();
+            foreach (KeyValuePair<IconKey, Shown> icon in Read())
+            {
+                NetRef owner = NetRefs.Describe(EntityManager, icon.Key.Owner, _prefabSystem);
+                string name = PrefabLookup.Name(_prefabSystem, icon.Key.Prefab);
+                if (owner.Kind == 0 || name == null)
+                {
+                    continue;
+                }
+
+                var alert = new AlertData
+                {
+                    Owner = owner, Priority = (byte)icon.Value.Priority, Secondary = icon.Key.Secondary,
+                    Location = icon.Value.Elsewhere ? NetRefs.F(icon.Value.Location) : null
+                };
+                alerts[Key(alert, name)] = new Wanted
+                {
+                    Alert = alert, IconName = name, Owner = icon.Key.Owner, IconPrefab = icon.Key.Prefab
+                };
+            }
+
+            return alerts;
+        }
 
         private void Receive(AlertsCommand command)
         {
@@ -291,7 +343,7 @@ namespace CS2M.BaseGame.Systems
                     _incoming = null;
                 }
             }
-            else if (_wanted != null)
+            else
             {
                 foreach (AlertData alert in command.Removed)
                 {
@@ -308,8 +360,7 @@ namespace CS2M.BaseGame.Systems
             {
                 string icon = command.Icons[alert.Icon];
                 string key = Key(alert, icon);
-                Wanted known = null;
-                _wanted?.TryGetValue(key, out known);
+                _wanted.TryGetValue(key, out Wanted known);
                 alerts[key] = new Wanted
                 {
                     Alert = alert, IconName = icon, Owner = known?.Owner ?? Entity.Null, IconPrefab = known?.IconPrefab ?? Entity.Null
@@ -324,23 +375,31 @@ namespace CS2M.BaseGame.Systems
         {
             NetRef owner = alert.Owner;
             string place = string.Join(",", owner.A.Concat(owner.B ?? new float[0]).Select(v => (int)Math.Round(v * 10f)));
-            return $"{owner.Kind}|{place}|{icon}";
+            return $"{owner.Kind}|{place}|{icon}|{alert.Secondary}";
         }
 
         private void Show()
         {
-            Dictionary<KeyValuePair<Entity, Entity>, Shown> shown = Read();
+            Dictionary<IconKey, Shown> shown = Read();
             IconCommandBuffer commands = default;
             bool created = false;
-            var keep = new HashSet<KeyValuePair<Entity, Entity>>();
+            int changes = 0;
+            var keep = new HashSet<IconKey>();
             foreach (Wanted wanted in _wanted.Values)
             {
+                if (changes >= ChangesPerPass)
+                {
+                    // the rest follows in the next pass, and only then is it known what doesn't belong
+                    return;
+                }
+
+                changes += wanted.Owner == Entity.Null ? 1 : 0;
                 if (!Find(wanted))
                 {
                     continue;
                 }
 
-                var key = new KeyValuePair<Entity, Entity>(wanted.Owner, wanted.IconPrefab);
+                var key = new IconKey(wanted.Owner, wanted.IconPrefab, wanted.Alert.Secondary);
                 keep.Add(key);
                 if (shown.ContainsKey(key))
                 {
@@ -353,24 +412,30 @@ namespace CS2M.BaseGame.Systems
                     created = true;
                 }
 
+                changes++;
                 var priority = (IconPriority)wanted.Alert.Priority;
                 if (wanted.Alert.Location != null)
                 {
                     commands.Add(wanted.Owner, wanted.IconPrefab, NetRefs.V3(wanted.Alert.Location), priority,
-                        IconClusterLayer.Default, IconFlags.IgnoreTarget, Entity.Null, false, false, false, 0f);
+                        IconClusterLayer.Default, IconFlags.IgnoreTarget | key.Flags, Entity.Null, false, false, false, 0f);
                 }
                 else
                 {
                     commands.Add(wanted.Owner, wanted.IconPrefab, priority,
-                        IconClusterLayer.Default, IconFlags.IgnoreTarget, Entity.Null, false, false, false, 0f);
+                        IconClusterLayer.Default, IconFlags.IgnoreTarget | key.Flags, Entity.Null, false, false, false, 0f);
                 }
             }
 
-            foreach (KeyValuePair<KeyValuePair<Entity, Entity>, Shown> icon in shown)
+            foreach (KeyValuePair<IconKey, Shown> icon in shown)
             {
                 if (keep.Contains(icon.Key))
                 {
                     continue;
+                }
+
+                if (changes++ >= ChangesPerPass)
+                {
+                    return;
                 }
 
                 if (!created)
@@ -382,7 +447,7 @@ namespace CS2M.BaseGame.Systems
                 Entity target = EntityManager.HasComponent<Target>(icon.Value.Icon)
                     ? EntityManager.GetComponentData<Target>(icon.Value.Icon).m_Target
                     : Entity.Null;
-                commands.Remove(icon.Key.Key, icon.Key.Value, target, default(IconFlags));
+                commands.Remove(icon.Key.Owner, icon.Key.Prefab, target, icon.Key.Flags);
             }
         }
 

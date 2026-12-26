@@ -107,9 +107,10 @@ namespace CS2M.BaseGame.Systems
         /// <param name="joinExisting">
         ///     A building's own pipes/roads/power lines are defined with free ends. If a junction already sits at
         ///     exactly that spot here (e.g. the pipe arrived before the building), join it, or the two stay
-        ///     unconnected and the simulation treats the building as cut off.
+        ///     unconnected and the simulation treats the building as cut off. ConnectionRepairSystem then makes the
+        ///     junction the building's own.
         /// </param>
-        public static CoursePos Pos(EntityManager em, CoursePosData data, bool joinExisting = false)
+        public static CoursePos Pos(EntityManager em, CoursePosData data, bool joinExisting = false, Entity prefab = default)
         {
             if (!NetRefs.Resolve(em, data.Entity, out Entity entity))
             {
@@ -119,7 +120,7 @@ namespace CS2M.BaseGame.Systems
 
             if (joinExisting && entity == Entity.Null && (data.Entity == null || data.Entity.Kind == 0))
             {
-                NetRefs.Resolve(em, new NetRef { Kind = 1, A = data.Position }, out entity);
+                entity = NetRefs.FindJunction(em, NetRefs.V3(data.Position), prefab);
             }
 
             return new CoursePos

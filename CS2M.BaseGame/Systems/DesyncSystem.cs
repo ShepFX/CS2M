@@ -40,7 +40,7 @@ namespace CS2M.BaseGame.Systems
         private const float NoticeInterval = 60f;
 
         // when to compare after a fingerprint arrives: edits may still be waiting to be applied here
-        private static readonly float[] SampleTimes = { 0.25f, 0.75f, 1.5f, 3f };
+        private static readonly float[] SampleTimes = { 0.5f, 3f };
 
         /// <summary>Joiner: confirmed differences by <see cref="FingerprintKind" />, all 0 while in sync.</summary>
         public static int[] Drift { get; private set; } = new int[CityFingerprint.Kinds];

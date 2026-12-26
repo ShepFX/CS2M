@@ -104,6 +104,7 @@ namespace CS2M
             updateSystem.UpdateBefore<NetApplyMarkerSystem, ApplyNetSystem>(SystemUpdatePhase.ApplyTool);
             updateSystem.UpdateAfter<NetDiffCaptureSystem, ToolOutputBarrier>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAfter<NetDiffApplySystem, NetworkingSystem>(SystemUpdatePhase.PreSimulation);
+            updateSystem.UpdateAfter<ConnectionRepairSystem, NetworkingSystem>(SystemUpdatePhase.PreSimulation);
             // Buildings and props placed with the object tool; taxes, budgets and the host's population
             updateSystem.UpdateBefore<PlaceCaptureSystem, ApplyObjectsSystem>(SystemUpdatePhase.ApplyTool);
             // Buildings finished by the area tool (drawn lots, e.g. landfill): sent from the applied result

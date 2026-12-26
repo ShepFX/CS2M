@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Colossal.Collections;
 using Colossal.Mathematics;
 using CS2M.BaseGame.Commands;
@@ -140,6 +141,125 @@ namespace CS2M.BaseGame
         /// </summary>
         public static bool IsGrown(EntityManager em, Entity prefab) =>
             em.HasComponent<SpawnableBuildingData>(prefab) && !em.HasComponent<SignatureBuildingData>(prefab);
+
+        // ---------- junctions ----------
+
+        /// <summary>
+        ///     Whether networks of these two types can share a junction: a water pipe can't end at a road.
+        /// </summary>
+        private static bool CanConnect(EntityManager em, Entity a, Entity b)
+        {
+            if (a == b || !em.HasComponent<NetData>(a) || !em.HasComponent<NetData>(b))
+            {
+                return a == b;
+            }
+
+            NetData first = em.GetComponentData<NetData>(a), second = em.GetComponentData<NetData>(b);
+            return (first.m_RequiredLayers & second.m_ConnectLayers) != 0 || (second.m_RequiredLayers & first.m_ConnectLayers) != 0;
+        }
+
+        /// <summary>
+        ///     The junctions at this spot that a network of this type can use, however many there are.
+        /// </summary>
+        public static List<Entity> JunctionsAt(EntityManager em, float3 position, Entity netPrefab, float distance, float height)
+        {
+            var junctions = new List<Entity>();
+            Game.Net.SearchSystem nets = em.World?.GetExistingSystemManaged<Game.Net.SearchSystem>();
+            if (nets == null)
+            {
+                return junctions;
+            }
+
+            NativeQuadTree<Entity, QuadTreeBoundsXZ> tree = nets.GetNetSearchTree(true, out JobHandle deps);
+            deps.Complete();
+            NativeList<Entity> found = Near(tree, position);
+            for (int i = 0; i < found.Length; i++)
+            {
+                if (em.HasComponent<Node>(found[i]) && Live(em, found[i]) &&
+                    IsAt(em, found[i], position, netPrefab, distance, height) && !junctions.Contains(found[i]))
+                {
+                    junctions.Add(found[i]);
+                }
+            }
+
+            found.Dispose();
+            return junctions;
+        }
+
+        /// <summary>
+        ///     The building's own junction for this type of network nearest to this spot, or none.
+        /// </summary>
+        public static Entity OwnJunction(EntityManager em, Entity building, float3 position, Entity netPrefab, float distance)
+        {
+            Entity nearest = Entity.Null;
+            if (!em.HasBuffer<Game.Net.SubNet>(building))
+            {
+                return nearest;
+            }
+
+            float best = float.MaxValue;
+            DynamicBuffer<Game.Net.SubNet> own = em.GetBuffer<Game.Net.SubNet>(building, true);
+            for (int i = 0; i < own.Length; i++)
+            {
+                Entity node = own[i].m_SubNet;
+                if (!em.HasComponent<Node>(node) || !Live(em, node) ||
+                    !IsAt(em, node, position, netPrefab, distance, float.MaxValue))
+                {
+                    continue;
+                }
+
+                float square = math.distancesq(em.GetComponentData<Node>(node).m_Position, position);
+                if (square < best)
+                {
+                    best = square;
+                    nearest = node;
+                }
+            }
+
+            return nearest;
+        }
+
+        private static bool IsAt(EntityManager em, Entity node, float3 position, Entity netPrefab, float distance, float height)
+        {
+            float3 at = em.GetComponentData<Node>(node).m_Position;
+            return math.distance(at.xz, position.xz) <= distance && math.abs(at.y - position.y) <= height &&
+                   em.HasComponent<PrefabRef>(node) && CanConnect(em, em.GetComponentData<PrefabRef>(node).m_Prefab, netPrefab);
+        }
+
+        /// <summary>
+        ///     The junction a network of this type should end at, or none if it needs a new one. The building it was
+        ///     connected to in the other game comes first; then a junction at the same position.
+        /// </summary>
+        public static Entity FindJunction(EntityManager em, float3 position, Entity netPrefab, Entity building = default)
+        {
+            Entity own = building != Entity.Null ? OwnJunction(em, building, position, netPrefab, 2f) : Entity.Null;
+            if (own != Entity.Null)
+            {
+                return own;
+            }
+
+            float best = MatchDistanceSq;
+            Entity nearest = Entity.Null;
+            foreach (Entity node in JunctionsAt(em, position, netPrefab, math.sqrt(MatchDistanceSq), math.sqrt(MatchDistanceSq)))
+            {
+                float square = math.distancesq(em.GetComponentData<Node>(node).m_Position, position);
+                if (square < best)
+                {
+                    best = square;
+                    nearest = node;
+                }
+            }
+
+            return nearest;
+        }
+
+        public static void MarkUpdated(EntityManager em, Entity entity)
+        {
+            if (!em.HasComponent<Updated>(entity))
+            {
+                em.AddComponent<Updated>(entity);
+            }
+        }
 
         // ---------- search tree lookups ----------
 

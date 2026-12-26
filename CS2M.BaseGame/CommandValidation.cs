@@ -300,7 +300,8 @@ namespace CS2M.BaseGame
             c.CreatedEdges = Inbound.Filter(c.CreatedEdges, Inbound.MaxRefsPerCommand,
                 e => !string.IsNullOrEmpty(e.Prefab) && Inbound.PrefabName(e.Prefab) && Inbound.Curve(e.Curve) &&
                      Inbound.Vector(e.Elevation, 2) && Inbound.InMap(e.StartNode) && Inbound.InMap(e.EndNode) &&
-                     Inbound.Vector(e.StartElevation, 2) && Inbound.Vector(e.EndElevation, 2),
+                     Inbound.Vector(e.StartElevation, 2) && Inbound.Vector(e.EndElevation, 2) &&
+                     Inbound.Ref(e.Owner, 3) && Inbound.Ref(e.StartOwner, 3) && Inbound.Ref(e.EndOwner, 3),
                 "New road segments");
             return true;
         }

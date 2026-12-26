@@ -108,12 +108,10 @@ namespace CS2M.BaseGame.Systems
                         continue;
                     }
 
-                    var names = new int[indices.Length];
                     int hash = 17;
-                    for (int i = 0; i < names.Length; i++)
+                    for (int i = 0; i < indices.Length; i++)
                     {
-                        names[i] = indices[i].m_Index;
-                        hash = unchecked(hash * 31 + names[i]);
+                        hash = unchecked(hash * 31 + indices[i].m_Index);
                     }
 
                     var street = new Known { Segment = segments[0].m_Edge, Length = segments.Length, Names = hash };
@@ -129,6 +127,12 @@ namespace CS2M.BaseGame.Systems
                     NetRef segment = NetRefs.Describe(EntityManager, street.Segment);
                     if (segment.Kind == 2)
                     {
+                        var names = new int[indices.Length];
+                        for (int i = 0; i < names.Length; i++)
+                        {
+                            names[i] = indices[i].m_Index;
+                        }
+
                         changed.Add(new StreetName { Segment = segment, Indices = names });
                         repeated += same ? 1 : 0;
                     }

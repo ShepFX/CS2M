@@ -13,6 +13,9 @@ namespace CS2M.BaseGame.Commands
         public int Icon { get; set; }
         public byte Priority { get; set; }
 
+        /// <summary>Shown at the owner's secondary location (IconFlags.SecondaryLocation).</summary>
+        public bool Secondary { get; set; }
+
         /// <summary>Only when the icon isn't at its owner's usual place.</summary>
         public float[] Location { get; set; }
     }

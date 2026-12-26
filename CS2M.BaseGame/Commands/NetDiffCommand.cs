@@ -14,6 +14,11 @@ namespace CS2M.BaseGame.Commands
         public float[] EndNode { get; set; }
         public float[] StartElevation { get; set; }
         public float[] EndElevation { get; set; }
+
+        /// <summary>The building this segment is a part of, and those whose connection points it ends at.</summary>
+        public NetRef Owner { get; set; }
+        public NetRef StartOwner { get; set; }
+        public NetRef EndOwner { get; set; }
     }
 
     /// <summary>
