@@ -9,11 +9,13 @@ using System.Threading.Tasks;
 using Colossal.Serialization.Entities;
 using Colossal.UI.Binding;
 using CS2M.API.Networking;
+using CS2M.Helpers;
 using CS2M.Mods;
 using CS2M.Networking;
 using CS2M.Settings;
 using CS2M.Util;
 using Game;
+using Game.SceneFlow;
 using Game.UI;
 using Game.UI.InGame;
 
@@ -34,6 +36,8 @@ namespace CS2M.UI
 
         private ValueBinding<bool> _hostMenuVisible;
         private ValueBinding<int> _hostPort;
+        // The city is being backed up, the server starts after that
+        private ValueBinding<bool> _backingUp;
 
         private ValueBinding<string> _joinIPAddress;
         private ValueBinding<bool> _joinMenuVisible;
@@ -199,6 +203,7 @@ namespace CS2M.UI
 
             AddBinding(_joinMenuVisible = new ValueBinding<bool>(Mod.Name, "JoinMenuVisible", false));
             AddBinding(_hostMenuVisible = new ValueBinding<bool>(Mod.Name, "HostMenuVisible", false));
+            AddBinding(_backingUp = new ValueBinding<bool>(Mod.Name, "BackingUp", false));
             AddBinding(_modSupportStatus = new ValueBinding<List<ModSupportStatus>>(Mod.Name, "modSupport",
                 new List<ModSupportStatus>(), new ListWriter<ModSupportStatus>(new ValueWriter<ModSupportStatus>())));
 
@@ -457,13 +462,63 @@ namespace CS2M.UI
 
         private void HostGame()
         {
+            if (_backingUp.value || NetworkInterface.Instance.LocalPlayer.PlayerStatus != PlayerStatus.INACTIVE)
+            {
+                return;
+            }
+
             SaveConnection(settings =>
             {
                 settings.LastHostPort = _hostPort.value;
                 settings.HostMaxPlayers = _hostMaxPlayers.value;
             });
             NetworkInterface.Instance.UpdateLocalPlayerUsername(_username.value?.Trim());
-            NetworkInterface.Instance.StartServer(new ConnectionConfig(_hostPort.value, string.IsNullOrEmpty(_hostPassword.value) ? null : _hostPassword.value));
+            var config = new ConnectionConfig(_hostPort.value, string.IsNullOrEmpty(_hostPassword.value) ? null : _hostPassword.value);
+            // A reason why an earlier session ended says nothing about this one
+            NetworkInterface.DisconnectNotice = null;
+            if (Mod.Instance?.Settings?.BackupOnHost ?? true)
+            {
+                BackUpAndHost(config);
+            }
+            else
+            {
+                NetworkInterface.Instance.StartServer(config);
+            }
+        }
+
+        /// <summary>
+        ///     Saves a backup of the city, then starts the server, so nobody can join and change the city before it's
+        ///     saved. Hosts without a backup if that fails, but says so.
+        /// </summary>
+        private async void BackUpAndHost(ConnectionConfig config)
+        {
+            string backup;
+            _backingUp.Update(true);
+            try
+            {
+                backup = await CityBackup.Create();
+            }
+            finally
+            {
+                _backingUp.Update(false);
+            }
+
+            // The player may have left the city in the meantime
+            if (!GameManager.instance.gameMode.IsGame() || GameManager.instance.isGameLoading)
+            {
+                return;
+            }
+
+            NetworkInterface.Instance.StartServer(config);
+            if (backup != null)
+            {
+                ChatPanel.PrintGameMessage("CS2M.UI.Backup.Saved".Translate(backup));
+            }
+            else
+            {
+                ChatPanel.PrintGameMessage("CS2M.UI.Backup.Failed".Translate());
+                NetworkInterface.DisconnectNotice = "CS2M.UI.Backup.Failed";
+            }
         }
 
         private void SaveConnection(Action<ModSettings> update)

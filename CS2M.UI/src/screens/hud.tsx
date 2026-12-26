@@ -63,12 +63,15 @@ export const MultiplayerHud = () => {
 
     if (collapsed) {
         return (
-            <button className={styles.collapsed} onClick={() => setVal("SetHudCollapsed", false)}>
-                <span className={styles.dot}/>
-                <span>{players.length}</span>
-                <DriftBadge/>
-                {unread > 0 && <span className={styles.badge}>{unread}</span>}
-            </button>
+            <>
+                <button className={styles.collapsed} onClick={() => setVal("SetHudCollapsed", false)}>
+                    <span className={styles.dot}/>
+                    <span>{players.length}</span>
+                    <DriftBadge/>
+                    {unread > 0 && <span className={styles.badge}>{unread}</span>}
+                </button>
+                <DisconnectNotice place="below"/>
+            </>
         );
     }
 
@@ -80,6 +83,7 @@ export const MultiplayerHud = () => {
                 <button className={styles.hide} onClick={() => setVal("SetHudCollapsed", true)}>–</button>
             </div>
             <DriftNotice/>
+            <DisconnectNotice place="hud"/>
             <div className={styles.players}>
                 {players.map(player => (
                     <div key={player.n} className={styles.player}>

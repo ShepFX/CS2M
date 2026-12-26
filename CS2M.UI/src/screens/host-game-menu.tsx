@@ -14,6 +14,7 @@ export const maxPlayers = bindValue<number>(mod.id, 'HostMaxPlayers', 0);
 export const hostPassword = bindValue<string>(mod.id, 'HostPassword', '');
 export const username = bindValue<string>(mod.id, 'Username');
 export const playerStatus = bindValue<string>(mod.id, 'PlayerStatus');
+export const backingUp = bindValue<boolean>(mod.id, 'BackingUp', false);
 
 export function hideHostGame() {
     trigger(mod.id, "HideHostGameMenu");
@@ -39,9 +40,10 @@ export const HostGameSettings = () => {
     const hostPasswordValue = useValue(hostPassword);
     const maxPlayersValue = useValue(maxPlayers);
     const status = useValue(playerStatus);
+    const saving = useValue(backingUp);
     const {translate} = useLocalization();
 
-    const enabled = status == "INACTIVE";
+    const enabled = status == "INACTIVE" && !saving;
 
     const focusChange = () => {
     };
@@ -96,6 +98,7 @@ export const HostGameMenu = () => {
     const visible: boolean = useValue(hostMenuVisible);
     const modSupports = useValue(modSupport);
     const status = useValue(playerStatus);
+    const saving = useValue(backingUp);
 
     const enabled = status == "INACTIVE";
 
@@ -129,7 +132,10 @@ export const HostGameMenu = () => {
     }
 
     let footer;
-    if (enabled) {
+    if (saving) {
+        // The server starts by itself once the city is saved
+        footer = <FooterButton disabled={true} onSelect={() => {}}>{translate("CS2M.UI.Backup.Saving")}</FooterButton>;
+    } else if (enabled) {
         footer = <FooterButton onSelect={hostGame}>{translate("CS2M.UI.StartServer")}</FooterButton>;
     } else {
         footer = <FooterButton onSelect={stopServer}>{translate("CS2M.UI.StopServer")}</FooterButton>;
