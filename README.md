@@ -65,7 +65,7 @@ One player hosts and the others join. The host's game is the authority for the c
 - **Game speed.** Speed changes are shared. Opening a menu or switching away from the game no longer pauses the
   session; the player shows as "in menu" or "away" instead.
 - **In-game HUD.** Shows the players in the session with their cursor colours and what they are doing, the chat,
-  and for the host a kick/ban action per player. Other players' cursors are drawn in the world with their name.
+  and for the host a kick/ban action per player and a button to lift all bans. Other players' cursors are drawn in the world with their name.
 
 ## Settings
 

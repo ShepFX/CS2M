@@ -185,6 +185,12 @@ $muted: rgba(255, 255, 255, 0.6);
     color: rgba(255, 255, 255, 0.8);
 }
 
+.bans {
+    display: flex;
+    align-items: center;
+    padding: 4rem 0;
+}
+
 // shown to a kicked/banned player
 .noticeBox {
     position: absolute;

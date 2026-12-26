@@ -231,11 +231,15 @@ const SessionDetails = ({session, check}: { session: LobbySession, check: Sessio
 }
 
 /** Join status, errors and the big button, at the bottom of the right panel. */
-const JoinArea = ({label, reason, onJoin, extra}: {
+const JoinArea = ({label, reason: blocked, onJoin, extra}: {
     label: string | null, reason: string | null, onJoin: (() => void) | null, extra?: any
 }) => {
     const status = useValue(playerStatus);
+    const {translate} = useLocalization();
+    const name = useValue(username);
     const idle = status == "INACTIVE";
+    // The host refuses a player without a name
+    const reason = blocked ?? (onJoin != null && !name?.trim() ? translate("CS2M.UI.Browser.Reason.NoName") : null);
     const enabled = idle && onJoin != null && reason == null;
     return (
         <div className={styles.joinArea}>

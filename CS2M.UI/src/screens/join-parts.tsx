@@ -109,6 +109,9 @@ export const JoinMessages = () => {
                     break;
                 }
             }
+        } else if (err.startsWith("text:")) {
+            // The host's own words, e.g. that this player is banned
+            message = <>{err.substring(5)}</>;
         } else {
             message = <LocalizedString id={err}/>;
         }

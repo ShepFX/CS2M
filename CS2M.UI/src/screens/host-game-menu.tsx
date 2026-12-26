@@ -5,6 +5,7 @@ import {FocusBoundary, NavigationScope} from "cs2/input";
 import {useLocalization} from "cs2/l10n";
 import {InputField} from "../util/input-field";
 import {setVal} from "../api";
+import {BannedPlayers} from "./moderation";
 
 export const hostMenuVisible = bindValue<boolean>(mod.id, 'HostMenuVisible');
 export const modSupport = bindValue<Array<any>>(mod.id, 'modSupport');
@@ -74,6 +75,7 @@ export const HostGameSettings = () => {
                 </div>
                 <div className={GameOptionsCSS.infoColumn}>
                     {translate("CS2M.UI.MaxPlayersHint")}
+                    <BannedPlayers/>
                 </div>
             </div>
         </FocusBoundary>

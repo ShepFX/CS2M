@@ -46,6 +46,9 @@ namespace CS2M.Networking
             }
 
             _reconnect.Forget();
+            // What the last attempt ended with says nothing about this one
+            NetworkInterface.DisconnectNotice = null;
+            _uiSystem.SetJoinErrors();
             return StartConnecting(connectionConfig);
         }
 
@@ -142,6 +145,14 @@ namespace CS2M.Networking
         public bool Disconnected(bool mayReconnect)
         {
             bool reconnecting = Reconnecting;
+            // The host turned the connection down (banned, session full): its reason belongs with the join errors
+            if (!reconnecting && NetworkInterface.DisconnectNotice != null &&
+                (PlayerStatus == PlayerStatus.NAT_CONNECT || PlayerStatus == PlayerStatus.DIRECT_CONNECT))
+            {
+                _uiSystem.SetJoinErrors("text:" + NetworkInterface.DisconnectNotice);
+                NetworkInterface.DisconnectNotice = null;
+            }
+
             Inactive();
             if (mayReconnect)
             {
