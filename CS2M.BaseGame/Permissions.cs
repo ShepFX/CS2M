@@ -101,6 +101,7 @@ namespace CS2M.BaseGame
                 case NetDiffCommand _:
                 case RoadUpgradeCommand _:
                 case PlaceCommand _:
+                case RebuildCommand _:
                 case ZoneCellsCommand _:
                 case TransitLineCommand _:
                 // whoever makes a line also sends its colour and number
