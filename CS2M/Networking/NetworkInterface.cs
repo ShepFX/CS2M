@@ -154,6 +154,9 @@ namespace CS2M.Networking
         // Players the current save is being sent to
         private readonly HashSet<RemotePlayer> _sendingTo = new();
         private bool _sendingWorld;
+        // Cities on their way to a player, topped up every frame
+        private readonly Dictionary<RemotePlayer, WorldUpload> _uploads = new();
+        private int _lastTransfer;
         private readonly Stopwatch _lastResyncRequest = new();
 
         /// <summary>
@@ -179,6 +182,25 @@ namespace CS2M.Networking
         public void OnUpdate()
         {
             LocalPlayer.OnUpdate();
+            PumpUploads();
+        }
+
+        private void PumpUploads()
+        {
+            if (_uploads.Count == 0)
+            {
+                return;
+            }
+
+            // Players downloading at the same time share the host's upload
+            int lanes = Math.Max(1, WorldUpload.MaxLanes / _uploads.Count);
+            foreach (KeyValuePair<RemotePlayer, WorldUpload> upload in _uploads.ToList())
+            {
+                if (!IsConnected(upload.Key) || upload.Value.Pump(lanes))
+                {
+                    _uploads.Remove(upload.Key);
+                }
+            }
         }
 
         public void Connect(ConnectionConfig connectionConfig)
@@ -280,6 +302,7 @@ namespace CS2M.Networking
             PlayerListConnected.Remove(player);
             PlayerListJoined.Remove(player);
             _worldQueue.Remove(player);
+            _uploads.Remove(player);
             PlayerDisconnectedEvent?.Invoke(player);
         }
 
@@ -291,6 +314,7 @@ namespace CS2M.Networking
             PlayerListConnected.RemoveAll(p => p is RemotePlayer);
             PlayerListJoined.RemoveAll(p => p is RemotePlayer);
             _worldQueue.Clear();
+            _uploads.Clear();
         }
 
         /// <summary>
@@ -375,7 +399,7 @@ namespace CS2M.Networking
                 return;
             }
 
-            if (_worldQueue.Contains(player) || _sendingTo.Contains(player))
+            if (_worldQueue.Contains(player) || _sendingTo.Contains(player) || _uploads.ContainsKey(player))
             {
                 return;
             }
@@ -434,42 +458,23 @@ namespace CS2M.Networking
 
                         // Get max packet size from MTU discovery (the smallest, as every player gets the same slices)
                         int maxPacketSize = batch.Min(p => p.NetPeer.GetMaxSinglePacketSize(DeliveryMethod.ReliableOrdered));
-                        maxPacketSize -= 25; // Maximum packet overhead as computed and tested in `PacketSizeOverhead` unit test
+                        maxPacketSize -= 35; // Maximum packet overhead as computed and tested in `PacketSizeOverhead` unit test
 
                         SaveLoadHelper saveLoadHelper =
                             World.DefaultGameObjectInjectionWorld.GetOrCreateSystemManaged<SaveLoadHelper>();
                         SlicedPacketStream stream = await saveLoadHelper.SaveGame(maxPacketSize);
 
-                        var watch = new Stopwatch();
-                        watch.Start();
-
+                        int transfer = ++_lastTransfer;
                         Log.Debug($"Sending world with size of {stream.Length} bytes to {batch.Count} player(s). Slice size: {maxPacketSize}");
                         foreach (RemotePlayer player in batch)
                         {
-                            if (!IsConnected(player))
+                            // Replaces an older city that is still being sent
+                            if (IsConnected(player))
                             {
-                                continue;
-                            }
-
-                            int remainingBytes = (int)stream.Length;
-                            bool newTransfer = true;
-                            foreach (byte[] slice in stream.GetSlices())
-                            {
-                                remainingBytes -= slice.Length;
-                                var cmd = new WorldTransferCommand
-                                {
-                                    WorldSlice = slice,
-                                    RemainingBytes = remainingBytes,
-                                    NewTransfer = newTransfer,
-                                };
-
-                                CommandInternal.Instance.SendToClient(player, cmd);
-
-                                newTransfer = false;
+                                _uploads[player] = new WorldUpload(player.NetPeer, stream.GetSlices(), (int)stream.Length,
+                                    transfer, CommandInternal.Instance.Serialize);
                             }
                         }
-
-                        Log.Debug($"[SaveGame] Save game packaging took {watch.ElapsedMilliseconds}ms");
                     }
                 }
                 catch (Exception e)

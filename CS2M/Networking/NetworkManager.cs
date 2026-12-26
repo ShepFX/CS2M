@@ -821,16 +821,8 @@ namespace CS2M.Networking
             CommandPolicy.DeliveryOf(message.GetType(), out DeliveryMethod method, out byte channel);
             Send(peer, data, method, channel);
 
-            if (message is WorldTransferCommand { NewTransfer: false })
-            {
-                // Due to performance reasons, log "WorldTransferCommand" only on trace level (after logging once)
-                Log.Trace($"Sending {message.GetType().Name} to a client");
-            }
-            else
-            {
-                RemotePlayer player = (peer.Tag as PeerState)?.Player;
-                Log.Debug($"Sending {message.GetType().Name} to {(player != null ? $"player {player.PlayerId}" : "a joining peer")}");
-            }
+            RemotePlayer player = (peer.Tag as PeerState)?.Player;
+            Log.Debug($"Sending {message.GetType().Name} to {(player != null ? $"player {player.PlayerId}" : "a joining peer")}");
         }
 
         public void SendToServer(CommandBase message)

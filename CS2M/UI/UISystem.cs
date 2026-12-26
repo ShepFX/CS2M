@@ -73,6 +73,7 @@ namespace CS2M.UI
         private const int MaxPlayersLimit = 64;
 
         private readonly Stopwatch _downloadTimer = new();
+        private readonly Stopwatch _progressTimer = Stopwatch.StartNew();
         private int _lastDownloadDone = 0;
 
         private ChatPanel ChatPanel { get; } = new();
@@ -511,6 +512,13 @@ namespace CS2M.UI
                 _lastDownloadDone = 0;
             }
 
+            // Hundreds of slices arrive every frame, and every update is a message to the UI
+            if (downloadDone > 0 && downloadRemaining > 0 && _progressTimer.ElapsedMilliseconds < 100)
+            {
+                return;
+            }
+
+            _progressTimer.Restart();
             long elapsedMillis = _downloadTimer.ElapsedMilliseconds;
             if (elapsedMillis > 500)
             {
