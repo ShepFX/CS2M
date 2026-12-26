@@ -80,6 +80,7 @@ namespace CS2M
             harmony.PatchAll(Assembly.GetExecutingAssembly());
             CS2M.Patches.ServiceUpkeepPatch.Apply(harmony);
             CS2M.Patches.MenuPausePatch.Apply(harmony);
+            CS2M.Patches.HostContentPatch.Apply(harmony);
 
             // Set up systems
             updateSystem.UpdateBefore<NetworkingSystem>(SystemUpdatePhase.PreSimulation);

@@ -567,6 +567,7 @@ namespace CS2M.Networking
             }
 
             _networkManager?.Stop();
+            HostContent.Clear();
 
             PlayerStatus = PlayerStatus.INACTIVE;
             PlayerType = PlayerType.NONE;

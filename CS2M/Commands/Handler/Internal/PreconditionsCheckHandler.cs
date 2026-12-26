@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using CS2M.API.Commands;
+using CS2M.BaseGame;
 using CS2M.Commands.Data.Internal;
 using CS2M.Mods;
 using CS2M.Networking;
@@ -74,7 +75,7 @@ namespace CS2M.Commands.Handler.Internal
             {
                 guard.RecordSuccess(state.Address);
                 state.ExtraDlcs = CompatRules.ExtraDlcs(command.DlcIds, DlcCompat.RequiredDLCsForSync);
-                NetworkInterface.Instance.LocalPlayer.SendToClient(peer, new PreconditionsSuccessCommand());
+                NetworkInterface.Instance.LocalPlayer.SendToClient(peer, new PreconditionsSuccessCommand { Content = HostContent.Collect() });
 
                 // Add the new player as a connected player (sends the city)
                 NetworkInterface.Instance.RegisterPlayer(peer, state, username);
