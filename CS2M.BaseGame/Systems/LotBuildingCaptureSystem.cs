@@ -295,6 +295,8 @@ namespace CS2M.BaseGame.Systems
             };
             data.Course.Start.Elevation = new[] { elevation.x, elevation.y };
             data.Course.End.Elevation = new[] { elevation.x, elevation.y };
+            // the game keeps an elevation of exactly 0 only for a net on a mesh
+            data.Course.Start.ParentMesh = data.Course.End.ParentMesh = EntityManager.HasComponent<Game.Net.Elevation>(node) ? 0 : -1;
             definitions.Add(data);
         }
 
