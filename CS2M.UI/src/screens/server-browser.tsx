@@ -18,7 +18,8 @@ import {
     parseSessions,
     parseVersions,
     RecentEntry,
-    SessionCheck
+    SessionCheck,
+    shortVersion
 } from "./browser-data";
 import {
     ipAddress,
@@ -125,16 +126,11 @@ const ModRow = ({check}: { check: ModCheck }) => {
     );
 }
 
-// "1.6.2f1 (768.21d1) [6300.27778]" -> "1.6.2f1": the full string doesn't fit the column
-function shortVersion(version?: string | null): string {
-    return (version ?? "?").split(" ")[0];
-}
-
 const VersionBadge = ({session, check}: { session: LobbySession, check: SessionCheck }) => {
     const ok = check.gameOk && check.modOk;
     return (
         <span className={styles.badge + " " + (ok ? styles.badgeOk : styles.badgeNo)}>
-            <Mark ok={ok}/>{shortVersion(session.gameVersion)}
+            <Mark ok={ok}/>{shortVersion(session.gameVersion) || "?"}
         </span>
     );
 }

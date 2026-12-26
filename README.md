@@ -23,6 +23,21 @@ CS2M loads its own texts from `lang/`):
 
 - [I18n EveryWhere](https://mods.paradoxplaza.com/mods/75426/Windows)
 
+## Supported games
+
+CS2M is for the officially sold PC versions of Cities: Skylines II: Steam and the Microsoft Store / PC Game Pass, on
+Windows, and the Steam version on Linux through Proton. Consoles can't run code mods.
+
+Players can mix stores in one session (not tested between stores yet) as long as they have:
+
+- the same game release (e.g. `1.6.2f1`). The build numbers after it may differ between stores. If one store gets
+  a patch later than the other, wait until both have it;
+- the same CS2M version;
+- the same DLCs, except music packs, which players may differ on.
+
+A CS2M build targets the game release it was compiled against. Other releases may work, but a game patch can break
+it until it's rebuilt.
+
 ## How multiplayer works
 
 One player hosts and the others join. The host's game is the authority for the city:
