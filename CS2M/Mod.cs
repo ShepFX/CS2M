@@ -116,6 +116,8 @@ namespace CS2M
             updateSystem.UpdateBefore<BudgetFiguresSystem, Game.UI.InGame.CityInfoUISystem>(SystemUpdatePhase.UIUpdate);
             // Other players' cursors: share ours, draw theirs as rings with name labels
             updateSystem.UpdateAfter<CursorSystem, ToolRaycastSystem>(SystemUpdatePhase.Raycast);
+            // Following another player's camera, with the pose that came with their cursor
+            updateSystem.UpdateAfter<CameraFollowSystem, CursorSystem>(SystemUpdatePhase.Raycast);
             updateSystem.UpdateBefore<CursorOverlaySystem, OverlayRenderSystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<CursorUISystem>(SystemUpdatePhase.UIUpdate);
             // Each feature registers its own systems

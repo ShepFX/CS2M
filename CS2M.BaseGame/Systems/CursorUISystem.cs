@@ -34,18 +34,25 @@ namespace CS2M.BaseGame.Systems
         private MultiplayerRole _playersRole = MultiplayerRole.None;
         private string _playersLocalName;
 
+        // id of the player whose camera is followed, -1 for nobody
+        private ValueBinding<int> _following;
+
         protected override void OnCreate()
         {
             base.OnCreate();
             _cameraUpdateSystem = World.GetOrCreateSystemManaged<CameraUpdateSystem>();
             AddBinding(_cursors = new ValueBinding<string>("CS2M", "Cursors", "[]"));
             AddBinding(_players = new ValueBinding<string>("CS2M", "Players", "[]"));
+            AddBinding(_following = new ValueBinding<int>("CS2M", "Following", CameraFollowSystem.Nobody));
+            AddBinding(new TriggerBinding<int>("CS2M", "FollowPlayer", CameraFollowSystem.Follow));
+            AddBinding(new TriggerBinding("CS2M", "StopFollowing", CameraFollowSystem.Stop));
         }
 
         protected override void OnUpdate()
         {
             UpdatePlayers();
             UpdateLabels();
+            _following.Update(CameraFollowSystem.Following);
 
             // positions move every frame while a cursor glides or the camera turns, so this one is built each
             // frame, from cached pieces, and only turned into a string when it differs from the last one

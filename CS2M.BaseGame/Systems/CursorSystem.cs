@@ -13,7 +13,7 @@ using UnityEngine;
 namespace CS2M.BaseGame.Systems
 {
     /// <summary>
-    ///     Shares the local cursor (where the mouse hits the terrain) and keeps the other players' cursors.
+    ///     Shares the local cursor (where the mouse hits the terrain) and camera, and keeps the other players'.
     ///     Runs in the Raycast phase: reads last frame's terrain hit, then queues this frame's ray.
     /// </summary>
     public partial class CursorSystem : GameSystemBase
@@ -32,6 +32,9 @@ namespace CS2M.BaseGame.Systems
             public bool OnMap;
             public float LastSeen;
             public Color Color;
+            // what they see, as last received (CameraFollowSystem)
+            public CameraPose Camera;
+            public bool HasCamera;
         }
 
         /// <summary>
@@ -79,6 +82,7 @@ namespace CS2M.BaseGame.Systems
         private float3 _lastSentPosition;
         private string _lastSentActivity = "";
         private bool _lastSentOnMap;
+        private CameraPose _lastSentCamera;
         private float _lastSentTime;
 
         protected override void OnCreate()
@@ -125,8 +129,10 @@ namespace CS2M.BaseGame.Systems
         {
             float now = UnityEngine.Time.realtimeSinceStartup;
             string activity = Activity();
+            CameraPose camera = LocalCamera();
             bool changed = onMap != _lastSentOnMap || activity != _lastSentActivity ||
-                           (onMap && math.distancesq(position, _lastSentPosition) > 1f);
+                           (onMap && math.distancesq(position, _lastSentPosition) > 1f) ||
+                           camera.Differs(_lastSentCamera);
             if (now - _lastSentTime < SendInterval || (!changed && now - _lastSentTime < Heartbeat))
             {
                 return;
@@ -139,12 +145,37 @@ namespace CS2M.BaseGame.Systems
                 Y = position.y,
                 Z = position.z,
                 Activity = activity,
-                OnMap = onMap
+                OnMap = onMap,
+                CameraX = camera.X,
+                CameraY = camera.Y,
+                CameraZ = camera.Z,
+                CameraYaw = camera.Yaw,
+                CameraPitch = camera.Pitch,
+                CameraZoom = camera.Zoom
             });
             _lastSentPosition = position;
             _lastSentActivity = activity;
             _lastSentOnMap = onMap;
+            _lastSentCamera = camera;
             _lastSentTime = now;
+        }
+
+        // whichever camera is in use, also while following a citizen; all zero when there is none
+        private CameraPose LocalCamera()
+        {
+            IGameCameraController camera = _cameraUpdateSystem.activeCameraController;
+            if (camera == null)
+            {
+                return default;
+            }
+
+            Vector3 pivot = camera.pivot;
+            // x is the pitch, y the yaw
+            Vector3 rotation = camera.rotation;
+            return new CameraPose
+            {
+                X = pivot.x, Y = pivot.y, Z = pivot.z, Yaw = rotation.y, Pitch = rotation.x, Zoom = camera.zoom
+            };
         }
 
         private string Activity()
@@ -220,6 +251,8 @@ namespace CS2M.BaseGame.Systems
             }
 
             cursor.OnMap = command.OnMap;
+            cursor.HasCamera = CameraPose.TryRead(command.CameraX, command.CameraY, command.CameraZ,
+                command.CameraYaw, command.CameraPitch, command.CameraZoom, out cursor.Camera);
             cursor.LastSeen = UnityEngine.Time.realtimeSinceStartup;
             if (joined)
             {

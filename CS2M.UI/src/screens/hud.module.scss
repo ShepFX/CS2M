@@ -236,3 +236,42 @@ $muted: rgba(255, 255, 255, 0.6);
     font-size: 11rem;
     color: #ff8a80;
 }
+
+// following another player's camera: the active button on their row, and the banner at the top of the screen
+.following {
+    margin-left: 6rem;
+    padding: 2rem 8rem;
+    border-radius: 4rem;
+    font-size: 11rem;
+    font-weight: bold;
+    background-color: rgba(214, 255, 63, 0.85);
+    color: #101318;
+}
+
+.followLayer {
+    position: absolute;
+    left: 0;
+    top: 70rem;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.followBanner {
+    display: flex;
+    align-items: center;
+    padding: 6rem 12rem;
+    border-radius: 8rem;
+    border-width: 2rem;
+    border-style: solid;
+    background-color: $bg;
+    color: white;
+    pointer-events: auto;
+}
+
+.followName {
+    font-size: 14rem;
+    font-weight: bold;
+    margin-right: 10rem;
+}

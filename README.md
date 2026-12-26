@@ -68,6 +68,9 @@ One player hosts and the others join. The host's game is the authority for the c
   host's speed, whether or not their own game is set to pause after loading.
 - **In-game HUD.** Shows the players in the session with their cursor colours and what they are doing, the chat,
   and for the host a kick/ban action per player and a button to lift all bans. Other players' cursors are drawn in the world with their name.
+- **Following a player.** **Follow** next to a player's name moves your camera with theirs (position, angle and zoom),
+  so you see the part of the map they see. Moving your own camera, opening the menu or **Stop** ends it, and so does
+  the other player leaving. Only the view is shared, not the panels or tools they have open.
 
 ## Settings
 

@@ -8,9 +8,10 @@ import mod from "../../mod.json";
 import styles from "./hud.module.scss";
 import {ResyncButton, ResyncStatus} from "./resync";
 import {DriftBadge, DriftNotice} from "./desync";
+import {FollowButton} from "./follow";
 import {BannedPlayers, DisconnectNotice, PlayerActions} from "./moderation";
 
-interface Player {
+export interface Player {
     n: string;   // name
     c: string;   // cursor colour
     a: string;   // activity
@@ -25,7 +26,7 @@ interface Message {
     text: string;
 }
 
-const playersBinding = bindValue<string>(mod.id, 'Players', '[]');
+export const playersBinding = bindValue<string>(mod.id, 'Players', '[]');
 const collapsedBinding = bindValue<boolean>(mod.id, 'HudCollapsed', false);
 const chatMessagesBinding = bindValue<Array<Message>>(mod.id, 'ChatMessages', []);
 const localChatMessageBinding = bindValue<string>(mod.id, 'LocalChatMessage');
@@ -87,6 +88,7 @@ export const MultiplayerHud = () => {
                         <span className={styles.name}>{player.me ? `${player.n} ${translate("CS2M.UI.Hud.You") ?? ""}` : player.n}</span>
                         {player.d && <span className={styles.drifted} title={translate("CS2M.UI.Desync.PlayerHint") ?? ""}>{translate("CS2M.UI.Desync.Player")}</span>}
                         {player.a && <span className={styles.activity}>{player.a}</span>}
+                        {!player.me && player.id !== undefined && <FollowButton id={player.id} name={player.n}/>}
                         {!player.me && player.id !== undefined && <PlayerActions id={player.id} name={player.n}/>}
                     </div>
                 ))}

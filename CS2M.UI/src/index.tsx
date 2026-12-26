@@ -6,6 +6,7 @@ import {ChatPanel} from "./screens/chat";
 import {CursorLabels} from "./screens/cursors";
 import {ReconnectStatus} from "./screens/reconnect";
 import {MultiplayerHud} from "./screens/hud";
+import {FollowBanner} from "./screens/follow";
 import {DisconnectNotice} from "./screens/moderation";
 
 const register: ModRegistrar = (moduleRegistry) => {
@@ -19,6 +20,7 @@ const register: ModRegistrar = (moduleRegistry) => {
     moduleRegistry.append('Game', ReconnectStatus);
     // The HUD shows the chat, so the old chat button (ChatIcon) is no longer added
     moduleRegistry.append('Game', MultiplayerHud);
+    moduleRegistry.append('Game', FollowBanner);
     // A failed join ends in the main menu
     moduleRegistry.append('Menu', DisconnectNotice);
     getModule('game-ui/game/components/game-panel-renderer.tsx', 'gamePanelComponents')['CS2M.UI.ChatPanel'] = ChatPanel;
