@@ -334,14 +334,13 @@ namespace CS2M.Networking
                 List<int> clientDLCs = DlcCompat.RequiredDLCsForSync;
                 List<int> serverDLCs = command.DlcIds;
 
-                IEnumerable<string> clientNotServer = clientDLCs.Where(mod => !serverDLCs.Contains(mod))
-                    .Select(id => DlcCompat.GetDisplayName(new DlcId(id)));
                 IEnumerable<string> serverNotClient = serverDLCs.Where(mod => !clientDLCs.Contains(mod))
                     .Select(id => DlcCompat.GetDisplayName(new DlcId(id)));
 
                 errors.Add("precondition:DLCS_MISMATCH");
                 errors.Add(string.Join(", ", serverNotClient));
-                errors.Add(string.Join(", ", clientNotServer));
+                // DLCs only we have don't keep us out
+                errors.Add("");
             }
 
             if (err.HasFlag(PreconditionsUtil.Errors.MODS_MISMATCH))

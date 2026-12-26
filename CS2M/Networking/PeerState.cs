@@ -43,6 +43,16 @@ namespace CS2M.Networking
 
         public bool Registered => Player != null;
 
+        /// <summary>
+        ///     DLCs this player has and the host doesn't (<see cref="CS2M.Mods.DlcGuard" />).
+        /// </summary>
+        public HashSet<int> ExtraDlcs { get; set; } = new HashSet<int>();
+
+        /// <summary>
+        ///     Notices to this player about something refused: one every 10 seconds.
+        /// </summary>
+        public TokenBucket RefusalNotices { get; } = new TokenBucket(1, 0.1);
+
         public int FailedChecks { get; set; }
 
         public int Strikes { get; set; }

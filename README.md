@@ -33,7 +33,8 @@ Players can mix stores in one session (not tested between stores yet) as long as
 - the same game release (e.g. `1.6.2f1`). The build numbers after it may differ between stores. If one store gets
   a patch later than the other, wait until both have it;
 - the same CS2M version;
-- the same DLCs, except music packs, which players may differ on.
+- every DLC the host has, except music packs. A joiner may have more: the host refuses what they build from DLCs it
+  doesn't have, and tells them.
 
 A CS2M build targets the game release it was compiled against. Other releases may work, but a game patch can break
 it until it's rebuilt.

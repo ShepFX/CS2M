@@ -37,11 +37,14 @@ namespace CS2M.Util
         }
 
         /// <summary>
-        ///     Whether both sides have the same DLCs, in any order and however often each is listed.
+        ///     The DLCs in <paramref name="have" /> that <paramref name="other" /> lacks. A joiner may have extra
+        ///     DLCs, but none of the host's may be missing.
         /// </summary>
-        public static bool SameDlcs(IEnumerable<int> a, IEnumerable<int> b)
+        public static HashSet<int> ExtraDlcs(IEnumerable<int> have, IEnumerable<int> other)
         {
-            return new HashSet<int>(a ?? Enumerable.Empty<int>()).SetEquals(b ?? Enumerable.Empty<int>());
+            var extra = new HashSet<int>(have ?? Enumerable.Empty<int>());
+            extra.ExceptWith(other ?? Enumerable.Empty<int>());
+            return extra;
         }
 
         /// <summary>
