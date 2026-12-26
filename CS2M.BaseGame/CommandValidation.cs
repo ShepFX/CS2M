@@ -1,5 +1,6 @@
 using System;
 using CS2M.BaseGame.Commands;
+using CS2M.BaseGame.Systems;
 
 namespace CS2M.BaseGame
 {
@@ -214,6 +215,16 @@ namespace CS2M.BaseGame
             c.PopulationWithMoveIn = Math.Max(0, c.PopulationWithMoveIn);
             c.AverageHappiness = Math.Max(0, Math.Min(100, c.AverageHappiness));
             c.AverageHealth = Math.Max(0, Math.Min(100, c.AverageHealth));
+            if (c.Demand != null && (c.Demand.Length != DemandBars.Count || !Array.TrueForAll(c.Demand, Inbound.Finite)))
+            {
+                c.Demand = null;
+            }
+
+            for (int i = 0; i < (c.Demand?.Length ?? 0); i++)
+            {
+                c.Demand[i] = Math.Max(0f, Math.Min(1f, c.Demand[i]));
+            }
+
             return true;
         }
 

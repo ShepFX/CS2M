@@ -21,7 +21,7 @@ namespace CS2M.BaseGame.Commands
     }
 
     /// <summary>
-    ///     The host's population figures, shown on the joiners' top bar. Sent by: HostAuthoritySystem (host only).
+    ///     The host's population, happiness and demand figures, shown on the joiners' bottom bar. Sent by: HostAuthoritySystem (host only).
     /// </summary>
     public class PopulationCommand : CommandBase
     {
@@ -29,6 +29,9 @@ namespace CS2M.BaseGame.Commands
         public int PopulationWithMoveIn { get; set; }
         public int AverageHappiness { get; set; }
         public int AverageHealth { get; set; }
+
+        /// <summary>The demand bars (0 to 1), in <see cref="Systems.DemandBars" /> order.</summary>
+        public float[] Demand { get; set; }
     }
 
     /// <summary>

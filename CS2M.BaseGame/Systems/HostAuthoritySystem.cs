@@ -231,7 +231,8 @@ namespace CS2M.BaseGame.Systems
                     Population = population.m_Population,
                     PopulationWithMoveIn = population.m_PopulationWithMoveIn,
                     AverageHappiness = population.m_AverageHappiness,
-                    AverageHealth = population.m_AverageHealth
+                    AverageHealth = population.m_AverageHealth,
+                    Demand = DemandBars.Read(World)
                 });
             }
         }

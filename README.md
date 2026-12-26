@@ -33,8 +33,8 @@ Players can mix stores in one session (not tested between stores yet) as long as
 - the same game release (e.g. `1.6.2f1`). The build numbers after it may differ between stores. If one store gets
   a patch later than the other, wait until both have it;
 - the same CS2M version;
-- every DLC the host has, except music packs. A joiner may have more: the host refuses what they build from DLCs it
-  doesn't have, and tells them.
+- every DLC the host has, except music packs. A joiner may have more: items from DLCs, region packs or
+  asset mods the host doesn't have are left out of their build menus while they're connected.
 
 A CS2M build targets the game release it was compiled against. Other releases may work, but a game patch can break
 it until it's rebuilt.
@@ -58,11 +58,11 @@ One player hosts and the others join. The host's game is the authority for the c
   listed in `CS2M/Networking/CommandPolicy.cs`; every other type only travels from the host to joiners.
 - **Simulation.** What the simulation decides stays with the host: buildings that grow, level up or are
   abandoned, money, taxes, budgets, map tiles and progression (XP, milestones, development tree, loans). Joiners
-  copy the host's values.
+  copy the host's values, and see the host's population, happiness and demand bars.
 - **Reconnecting.** When a joiner loses the connection (a timeout, not a kick or the host stopping), the mod joins
   again by itself: up to five attempts over about two minutes, with a **Cancel** button. The host's city is
   downloaded again, so changes made while disconnected are lost. Loading another city or going to the main menu
-  stops it.
+  stops it, and ends the session for whoever does it (for everyone when it's the host).
 - **Game speed.** Speed changes are shared. Opening a menu, starting to host or switching away from the game
   doesn't pause the session; the player shows as "in menu" or "away" instead. Someone who joins follows the
   host's speed, whether or not their own game is set to pause after loading.

@@ -103,11 +103,13 @@ namespace CS2M.BaseGame.Systems
             }
 
             int total = 0;
-            using (NativeArray<Temp> temps = _temps.ToComponentDataArray<Temp>(Allocator.Temp))
+            using (NativeArray<Entity> entities = _temps.ToEntityArray(Allocator.Temp))
             {
-                foreach (Temp temp in temps)
+                foreach (Entity entity in entities)
                 {
-                    if ((temp.m_Flags & TempFlags.Cancel) == 0)
+                    Temp temp = EntityManager.GetComponentData<Temp>(entity);
+                    // the host refuses what it doesn't have, so it mustn't pay for it either
+                    if (temp.m_Cost != 0 && (temp.m_Flags & TempFlags.Cancel) == 0 && !MissingOnHost(entity))
                     {
                         total += temp.m_Cost;
                     }
@@ -119,5 +121,9 @@ namespace CS2M.BaseGame.Systems
                 Command.SendToServer(new ChargeCommand { Amount = total });
             }
         }
+
+        private bool MissingOnHost(Entity entity) =>
+            EntityManager.HasComponent<PrefabRef>(entity) &&
+            HostContent.IsMissing(EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab);
     }
 }
