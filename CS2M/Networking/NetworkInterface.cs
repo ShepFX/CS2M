@@ -6,6 +6,7 @@ using Colossal;
 using CS2M.API;
 using CS2M.API.Commands;
 using CS2M.API.Networking;
+using CS2M.BaseGame;
 using CS2M.Commands;
 using CS2M.Commands.ApiServer;
 using CS2M.Commands.Data.Internal;
@@ -61,6 +62,39 @@ namespace CS2M.Networking
         ///     Shown once in the HUD; null when there's nothing to show.
         /// </summary>
         public static string DisconnectNotice;
+
+        /// <summary>
+        ///     Host: what each player may do.
+        /// </summary>
+        public readonly PlayerPermissions Permissions = new();
+
+        /// <summary>
+        ///     Host: tells a player what they may do, and what a refused change needed.
+        /// </summary>
+        public void SendPermissions(RemotePlayer player, Permission refused = Permission.None)
+        {
+            SendToClient(player, new PermissionsCommand
+            {
+                Allowed = (int)Permissions.Get(player.Username), Refused = (int)refused
+            });
+        }
+
+        /// <summary>
+        ///     Host: allows or forbids a player something, from now on.
+        /// </summary>
+        public void SetPermission(int playerId, Permission permission, bool allowed)
+        {
+            RemotePlayer player = LocalPlayer.PlayerType == PlayerType.SERVER ? GetPlayerById(playerId) : null;
+            if (player == null)
+            {
+                return;
+            }
+
+            Permission before = Permissions.Get(player.Username);
+            Permissions.Set(player.Username, allowed ? before | permission : before & ~permission);
+            SendPermissions(player);
+            Log.Info($"Player {playerId} may {(allowed ? "now" : "no longer")}: {permission}");
+        }
 
         // Banned addresses stay on the host's PC (saved in its mod settings) and are never sent anywhere
         private readonly HashSet<string> _bannedAddresses = new();
@@ -333,6 +367,7 @@ namespace CS2M.Networking
             Log.Debug($"RemotePlayer '{player.Username}' ({player.PlayerId}) connected.");
             PlayerListConnected.Add(player);
             PlayerConnectedEvent?.Invoke(player);
+            SendPermissions(player);
 
             SendWorld(new List<RemotePlayer> { player });
             return player;

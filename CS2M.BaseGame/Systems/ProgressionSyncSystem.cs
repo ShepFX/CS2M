@@ -284,6 +284,15 @@ namespace CS2M.BaseGame.Systems
             int loan = EntityManager.GetComponentData<Loan>(city).m_Amount;
             if (_knownLoan.HasValue && loan != _knownLoan.Value)
             {
+                if (Permissions.Block(Permission.Money))
+                {
+                    // the money that came with it goes back with the host's next balance
+                    Loan known = EntityManager.GetComponentData<Loan>(city);
+                    known.m_Amount = _knownLoan.Value;
+                    EntityManager.SetComponentData(city, known);
+                    return;
+                }
+
                 Command.SendToServer?.Invoke(new LoanRequestCommand { Amount = loan });
                 BaseGameLog.Info($"Loan change sent: {_knownLoan.Value} -> {loan}");
             }
@@ -298,7 +307,8 @@ namespace CS2M.BaseGame.Systems
             {
                 foreach (string node in nodes)
                 {
-                    if (!_knownNodes.Contains(node))
+                    // buying one is already stopped by PermissionPatch
+                    if (!_knownNodes.Contains(node) && !Permissions.IsBlocked(Permission.Manage))
                     {
                         Command.SendToServer?.Invoke(new DevTreeRequestCommand { Node = node });
                         BaseGameLog.Info($"Development node purchase sent: {node}");

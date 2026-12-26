@@ -575,6 +575,7 @@ namespace CS2M.Networking
 
             _networkManager?.Stop();
             HostContent.Clear();
+            Permissions.Allowed = Permission.All;
 
             PlayerStatus = PlayerStatus.INACTIVE;
             PlayerType = PlayerType.NONE;

@@ -1,6 +1,7 @@
 ﻿using CS2M.API;
 using CS2M.API.Commands;
 using CS2M.API.Networking;
+using CS2M.BaseGame;
 using CS2M.Commands;
 using CS2M.Commands.ApiServer;
 using CS2M.Mods;
@@ -398,6 +399,19 @@ namespace CS2M.Networking
             command.SenderId = playerId;
             if (!JoinerInput.Prepare(command, state))
             {
+                return;
+            }
+
+            Permission needed = Permissions.Needed(command);
+            if (!NetworkInterface.Instance.Permissions.Accepts(state.Player.Username, needed))
+            {
+                // Their own game already stops them, so this is a change that slipped through or a changed game
+                RateLimitedLog.Warn($"permission:{playerId}", $"Refused {type.Name} from player {playerId}: the host doesn't allow {needed}");
+                if (state.RefusalNotices.TryTake())
+                {
+                    NetworkInterface.Instance.SendPermissions(state.Player, needed);
+                }
+
                 return;
             }
 

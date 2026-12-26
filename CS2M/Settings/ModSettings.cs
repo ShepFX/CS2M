@@ -69,6 +69,10 @@ namespace CS2M.Settings
         [SettingsUIHidden]
         public int HostMaxPlayers { get; set; }
 
+        // What new joiners may not do (CS2M.BaseGame.Permission); 0 forbids nothing, also for settings saved before this
+        [SettingsUIHidden]
+        public int DeniedToNewJoiners { get; set; }
+
         // Sessions joined lately, newest first, as JSON (see UI/RecentSessions.cs)
         [SettingsUIHidden]
         public string RecentSessions { get; set; }
@@ -90,6 +94,7 @@ namespace CS2M.Settings
             LastHostPort = 4230;
             LastUsername = "";
             HostMaxPlayers = 0;
+            DeniedToNewJoiners = 0;
             RecentSessions = "";
         }
 

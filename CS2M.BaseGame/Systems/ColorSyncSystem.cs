@@ -25,6 +25,8 @@ namespace CS2M.BaseGame.Systems
         private PrefabSystem _prefabSystem;
         private Entity _watched;
         private string _known;
+        private bool _knownEnabled;
+        private float[] _knownColors;
         private float _lastCheck;
 
         protected override void OnCreate()
@@ -73,7 +75,7 @@ namespace CS2M.BaseGame.Systems
             {
                 // newly selected: remember, don't send
                 _watched = entity;
-                _known = state;
+                Remember(state, enabled, colors);
                 return;
             }
 
@@ -82,8 +84,14 @@ namespace CS2M.BaseGame.Systems
                 return;
             }
 
-            _known = state;
             NetRef target = NetRefs.Describe(EntityManager, entity, _prefabSystem);
+            if (target.Kind != 0 && Permissions.Block(Permission.Manage))
+            {
+                Set(entity, _knownEnabled, _knownColors);
+                return;
+            }
+
+            Remember(state, enabled, colors);
             if (target.Kind == 0)
             {
                 return;
@@ -91,6 +99,13 @@ namespace CS2M.BaseGame.Systems
 
             Command.SendToAll?.Invoke(new ColorCommand { Target = target, Enabled = enabled, Colors = colors });
             BaseGameLog.Info($"Colour sent for {target.Prefab ?? "a road"}");
+        }
+
+        private void Remember(string state, bool enabled, float[] colors)
+        {
+            _known = state;
+            _knownEnabled = enabled;
+            _knownColors = colors;
         }
 
         private string State(Entity entity, out bool enabled, out float[] colors)
@@ -129,7 +144,12 @@ namespace CS2M.BaseGame.Systems
                 return;
             }
 
-            float[] c = command.Colors ?? new float[0];
+            Set(entity, command.Enabled, command.Colors);
+        }
+
+        private void Set(Entity entity, bool enabled, float[] colors)
+        {
+            float[] c = colors ?? new float[0];
             if (c.Length >= 12)
             {
                 DynamicBuffer<CustomMeshColor> buffer = EntityManager.HasBuffer<CustomMeshColor>(entity)
@@ -150,7 +170,7 @@ namespace CS2M.BaseGame.Systems
 
             if (EntityManager.HasBuffer<CustomMeshColor>(entity))
             {
-                EntityManager.SetComponentEnabled<CustomMeshColor>(entity, command.Enabled);
+                EntityManager.SetComponentEnabled<CustomMeshColor>(entity, enabled);
             }
 
             if (!EntityManager.HasComponent<BatchesUpdated>(entity))
@@ -161,7 +181,8 @@ namespace CS2M.BaseGame.Systems
             // the next check of a selected object must not send this straight back
             if (entity == _watched)
             {
-                _known = State(entity, out _, out _);
+                string state = State(entity, out bool nowEnabled, out float[] nowColors);
+                Remember(state, nowEnabled, nowColors);
             }
         }
     }

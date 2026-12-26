@@ -325,6 +325,20 @@ namespace CS2M.BaseGame.Systems
                     // not from the purchase panel (e.g. a tutorial unlocking tiles); the host's set decides
                     BaseGameLog.Warn($"Map tiles unlocked here without a purchase ({bought.Count / 2}); keeping the host's");
                 }
+                else if (bought.Count > 0 && Permissions.Block(Permission.Manage))
+                {
+                    // the money goes back with the host's next balance
+                    _selectionSeenAt = -1f;
+                    foreach (KeyValuePair<Entity, float2> tile in Centres())
+                    {
+                        if (!EntityManager.HasComponent<Native>(tile.Key) && !_known.Contains(Key(tile.Value)))
+                        {
+                            Lock(tile.Key);
+                        }
+                    }
+
+                    return;
+                }
                 else if (bought.Count > 0)
                 {
                     _selectionSeenAt = -1f;
@@ -366,12 +380,7 @@ namespace CS2M.BaseGame.Systems
                 else if (!hostOwns.Contains(tile.Key) && ownedHere && !keepOwn)
                 {
                     // the host refused (or never got) this purchase
-                    EntityManager.AddComponent<Native>(tile.Key);
-                    if (!EntityManager.HasComponent<Updated>(tile.Key))
-                    {
-                        EntityManager.AddComponent<Updated>(tile.Key);
-                    }
-
+                    Lock(tile.Key);
                     relocked++;
                 }
             }
@@ -382,6 +391,15 @@ namespace CS2M.BaseGame.Systems
             }
 
             _known = OwnedKeys(out _);
+        }
+
+        private void Lock(Entity tile)
+        {
+            EntityManager.AddComponent<Native>(tile);
+            if (!EntityManager.HasComponent<Updated>(tile))
+            {
+                EntityManager.AddComponent<Updated>(tile);
+            }
         }
 
         // ---------- shared ----------

@@ -48,6 +48,7 @@ $muted: rgba(255, 255, 255, 0.6);
 
 .player {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     padding: 3rem 0;
 }

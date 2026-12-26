@@ -81,10 +81,14 @@ namespace CS2M
             CS2M.Patches.ServiceUpkeepPatch.Apply(harmony);
             CS2M.Patches.MenuPausePatch.Apply(harmony);
             CS2M.Patches.HostContentPatch.Apply(harmony);
+            CS2M.Patches.PermissionPatch.Apply(harmony);
 
             // Set up systems
             updateSystem.UpdateBefore<NetworkingSystem>(SystemUpdatePhase.PreSimulation);
             updateSystem.UpdateAt<UISystem>(SystemUpdatePhase.UIUpdate);
+            // What the host lets each player do
+            updateSystem.UpdateAt<PermissionsUISystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateAt<ToolGuardSystem>(SystemUpdatePhase.PreTool);
             // Zoning: capture on the frame the zone tool applies, apply what other players send
             updateSystem.UpdateBefore<ZoneCaptureSystem, ApplyZonesSystem>(SystemUpdatePhase.ApplyTool);
             updateSystem.UpdateAfter<ZoneApplySystem, NetworkingSystem>(SystemUpdatePhase.PreSimulation);
