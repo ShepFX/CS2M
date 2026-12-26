@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Reflection;
 using CS2M.API.Commands;
+using CS2M.BaseGame.Commands;
 using CS2M.Commands.Data.Internal;
 
 namespace CS2M.Networking
@@ -16,7 +17,7 @@ namespace CS2M.Networking
             new ConcurrentDictionary<Type, PropertyInfo>();
 
         /// <summary>
-        ///     Stamps the registered name and applies the chat limits. False drops the command.
+        ///     Stamps the registered name and applies the chat and ping limits. False drops the command.
         /// </summary>
         public static bool Prepare(CommandBase command, PeerState state)
         {
@@ -28,6 +29,13 @@ namespace CS2M.Networking
                     : null;
             });
             username?.SetValue(command, state.Player.Username);
+
+            if (command is PingCommand && !state.Pings.TryTake())
+            {
+                RateLimitedLog.Warn($"ping:{state.Player.PlayerId}",
+                    $"Player {state.Player.PlayerId} pings too fast, dropping pings");
+                return false;
+            }
 
             if (command is ChatMessageCommand chat)
             {

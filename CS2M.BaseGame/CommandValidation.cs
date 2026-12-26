@@ -110,14 +110,107 @@ namespace CS2M.BaseGame
             return true;
         }
 
-        public static bool Validate(SpawnCommand c) =>
-            !string.IsNullOrEmpty(c.Prefab) && Inbound.PrefabName(c.Prefab) && Inbound.Ref(c.Attached) && Object(c);
+        public static bool Validate(AlertsCommand c)
+        {
+            if (c.Icons == null || c.Icons.Length > Inbound.MaxListEntries ||
+                !Array.TrueForAll(c.Icons, icon => !string.IsNullOrEmpty(icon) && Inbound.PrefabName(icon)))
+            {
+                return false;
+            }
+
+            bool Alert(AlertData a) => a.Owner != null && a.Owner.Kind != 0 && Inbound.Ref(a.Owner) &&
+                                       a.Icon >= 0 && a.Icon < c.Icons.Length &&
+                                       (a.Location == null || Inbound.InMap(a.Location));
+            c.Added = Inbound.Filter(c.Added, Inbound.MaxListEntries, Alert, "Alerts") ?? new AlertData[0];
+            c.Removed = Inbound.Filter(c.Removed, Inbound.MaxListEntries, Alert, "Removed alerts") ?? new AlertData[0];
+            return true;
+        }
+
+        public static bool Validate(StreetNamesCommand c)
+        {
+            c.Streets = Inbound.Filter(c.Streets, Inbound.MaxListEntries,
+                s => s.Segment != null && s.Segment.Kind == 2 && Inbound.Ref(s.Segment) && s.Indices != null &&
+                     s.Indices.Length > 0 && s.Indices.Length <= 16 && Array.TrueForAll(s.Indices, i => i >= 0),
+                "Street names");
+            return c.Streets != null;
+        }
+
+        /// <summary>The building itself comes first, with its position; the rest are its parts.</summary>
+        public static bool Validate(GrowCommand c)
+        {
+            c.Definitions = Inbound.Filter(c.Definitions, Inbound.MaxDefinitionsPerCommand,
+                d => !d.HadOriginal && !string.IsNullOrEmpty(d.Prefab) && Definition(d), "Grown building parts");
+            return c.Definitions != null && c.Definitions.Length > 0 && c.Definitions[0].Object != null &&
+                   !c.Definitions[0].HasOwnerDefinition;
+        }
+
+        public static bool Validate(GrownRemovedCommand c)
+        {
+            c.Buildings = Inbound.Filter(c.Buildings, Inbound.MaxRefsPerCommand, r => r.Kind == 3 && Inbound.Ref(r), "Removed buildings");
+            return c.Buildings != null;
+        }
 
         public static bool Validate(LevelUpCommand c) =>
             c.Building != null && c.Building.Kind == 3 && Inbound.Ref(c.Building) &&
-            !string.IsNullOrEmpty(c.NewPrefab) && Inbound.PrefabName(c.NewPrefab);
+            Inbound.PrefabName(c.NewPrefab);
 
         public static bool Validate(AbandonCommand c) => c.Building != null && c.Building.Kind == 3 && Inbound.Ref(c.Building);
+
+        public static bool Validate(HazardsCommand c)
+        {
+            c.Things = Inbound.Filter(c.Things, Inbound.MaxRefsPerCommand, t =>
+            {
+                if (t.Target == null || t.Target.Kind != 3 || !Inbound.Ref(t.Target) || !Inbound.PrefabName(t.EventPrefab) ||
+                    (t.Damage != null && !Inbound.Vector(t.Damage, 3)))
+                {
+                    return false;
+                }
+
+                t.Fire = Inbound.Clamp(t.Fire, -1f, 100f, -1f);
+                t.Cleared = Inbound.Clamp(t.Cleared, -1f, 1f);
+                for (int i = 0; i < (t.Damage?.Length ?? 0); i++)
+                {
+                    t.Damage[i] = Inbound.Clamp(t.Damage[i], 0f, 1f);
+                }
+
+                return true;
+            }, "Fires and ruins");
+            return c.Things != null;
+        }
+
+        // a disaster lasts minutes; a year of frames is far more than any needs
+        private static int Frames(int frames) => Math.Max(-100000000, Math.Min(100000000, frames));
+
+        public static bool Validate(DisastersCommand c)
+        {
+            c.DaysWithoutRain = Inbound.Clamp(c.DaysWithoutRain, 0f, 10000f);
+            c.Weather = Inbound.Filter(c.Weather, Inbound.MaxDisasters, w =>
+            {
+                w.Start = Frames(w.Start);
+                w.End = Frames(w.End);
+                w.Radius = Inbound.Clamp(w.Radius, 1f, Inbound.MapExtent, 1f);
+                w.HotspotRadius = Inbound.Clamp(w.HotspotRadius, 1f, Inbound.MapExtent, 1f);
+                w.Intensity = Inbound.Clamp(w.Intensity, 0f, 1f);
+                // the wind can carry a storm off the map, so the positions only have to be sane
+                return !string.IsNullOrEmpty(w.Prefab) && Inbound.PrefabName(w.Prefab) && Inbound.Vector(w.Position, 3) &&
+                       Inbound.Vector(w.Hotspot, 3) && Inbound.Vector(w.Velocity, 3);
+            }, "Storms");
+            c.Waves = Inbound.Filter(c.Waves, Inbound.MaxDisasters, w =>
+            {
+                w.Start = Frames(w.Start);
+                w.End = Frames(w.End);
+                w.MaxIntensity = Inbound.Clamp(w.MaxIntensity, 0f, 10f);
+                w.DangerHeight = Inbound.Clamp(w.DangerHeight, -Inbound.HeightExtent, Inbound.HeightExtent);
+                return !string.IsNullOrEmpty(w.Prefab) && Inbound.PrefabName(w.Prefab) && Inbound.Vector(w.Direction, 2);
+            }, "Waves");
+            return c.Weather != null && c.Waves != null;
+        }
+
+        public static bool Validate(RebuildCommand c)
+        {
+            c.Buildings = Inbound.Filter(c.Buildings, Inbound.MaxRefsPerCommand, r => r.Kind == 3 && Inbound.Ref(r), "Rebuilt buildings");
+            return c.Buildings != null;
+        }
 
         public static bool Validate(BuildingPolicyCommand c)
         {
@@ -263,7 +356,8 @@ namespace CS2M.BaseGame
             c.CreatedEdges = Inbound.Filter(c.CreatedEdges, Inbound.MaxRefsPerCommand,
                 e => !string.IsNullOrEmpty(e.Prefab) && Inbound.PrefabName(e.Prefab) && Inbound.Curve(e.Curve) &&
                      Inbound.Vector(e.Elevation, 2) && Inbound.InMap(e.StartNode) && Inbound.InMap(e.EndNode) &&
-                     Inbound.Vector(e.StartElevation, 2) && Inbound.Vector(e.EndElevation, 2),
+                     Inbound.Vector(e.StartElevation, 2) && Inbound.Vector(e.EndElevation, 2) &&
+                     Inbound.Ref(e.Owner, 3) && Inbound.Ref(e.StartOwner, 3) && Inbound.Ref(e.EndOwner, 3),
                 "New road segments");
             return true;
         }
@@ -279,7 +373,7 @@ namespace CS2M.BaseGame
             Inbound.PrefabName(d.OwnerPrefab) && Inbound.Ref(d.Original) && Inbound.Ref(d.Owner) && Inbound.Ref(d.Attached) &&
             (d.Object == null || Object(d.Object)) &&
             (!d.HasOwnerDefinition || (Inbound.InMap(d.OwnerPosition) && Rotation(d.OwnerRotation))) &&
-            (d.Course == null || Course(d.Course)) &&
+            (d.Course == null || Course(d.Course)) && (d.Upgrades == null || d.Upgrades.Length == 3) &&
             (d.AreaNodes == null || Inbound.Points(d.AreaNodes, 4, Inbound.MaxAreaNodes));
 
         public static bool Validate(ProgressionCommand c)

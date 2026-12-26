@@ -603,7 +603,7 @@ namespace CS2M.BaseGame.Systems
         ///     Applies colour, name and number directly and policies through Modify events, the same way the
         ///     line panels do (ModifiedSystem then recalculates the line's options and modifiers).
         /// </summary>
-        private void ApplySettings(Entity route, TransitLineSettingsCommand command)
+        internal void ApplySettings(Entity route, TransitLineSettingsCommand command)
         {
             TransitLineSettingsSystem.Suppress(route);
             var buffer = new EntityCommandBuffer(Allocator.Temp);
@@ -676,7 +676,7 @@ namespace CS2M.BaseGame.Systems
                 _nameSystem.SetCustomName(route, command.Name ?? "");
             }
 
-            BaseGameLog.Info($"Transit line settings received: {command.Line.Prefab} #{command.Number}");
+            BaseGameLog.Info($"Transit line settings applied: {command.Line.Prefab} #{command.Number}");
         }
 
         private static void ModifyPolicy(EntityCommandBuffer buffer, Entity route, Entity policy, bool active, float adjustment)

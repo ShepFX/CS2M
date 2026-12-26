@@ -47,6 +47,9 @@ One player hosts and the others join. The host's game is the authority for the c
   the lobby server), passes the host's checks (game and CS2M version, DLCs, mods, username, password, player
   limit) and downloads the host's city. A **Resync** button in the HUD downloads it again; on the host it sends
   the city to every joiner again.
+- **Backup.** Before the server starts, the host's game saves a copy of the city as
+  `<city> - CS2M backup <date and time>`, listed with the other saves. The five newest per city are kept. A backup the
+  player saved over is theirs and is never deleted. If the save fails, hosting starts anyway and the host is told.
 - **Desync detection.** Every 20 seconds the host sends a small summary of its city (counts and positions of
   roads and other networks, buildings, drawn areas and transport lines). A joiner whose city keeps differing for
   about a minute sees what differs in the HUD, with a Resync button, and is marked "out of sync" in the host's
@@ -56,9 +59,23 @@ One player hosts and the others join. The host's game is the authority for the c
   commands, and rebuilt by the other games. A joiner's command goes to the host, which checks who sent it
   and validates it before applying it and relaying it to the other joiners. Command types a joiner may send are
   listed in `CS2M/Networking/CommandPolicy.cs`; every other type only travels from the host to joiners.
-- **Simulation.** What the simulation decides stays with the host: buildings that grow, level up or are
-  abandoned, money, taxes, budgets, map tiles and progression (XP, milestones, development tree, loans). Joiners
-  copy the host's values, and see the host's population, happiness and demand bars.
+- **Connections.** Pipes and power lines that end at a building are tied to that building's own connection point in
+  every game. This is checked again shortly after other players' building work and when a session starts, which also
+  repairs older ones that only look connected.
+- **Simulation.** What the simulation decides stays with the host: buildings that grow, level up, are abandoned,
+  burn down or are cleared away, street and district names, money, taxes, budgets, map tiles and progression (XP,
+  milestones, development tree, loans). Joiners copy the host's values, and see the host's population, happiness,
+  demand bars and warning icons.
+- **Permissions.** Everyone may do everything unless the host changes it. **⋯** then **Permissions** on a player's row
+  in the HUD turns off building, bulldozing, terrain, money (taxes, budgets, loans), managing (policies, building
+  settings, names, colours, map tiles, development tree) or game speed for that player, at any time. **New joiners may**
+  sets what players get who join for the first time, and is remembered. What a player may do is kept by name until the
+  host closes the game. The joiner's game stops a forbidden change with a short message before it happens, and the host
+  refuses it as well.
+- **Fires and disasters.** The host decides what catches fire, how it burns and spreads, what storms, tornadoes and
+  tsunamis do, and what collapses. Joiners see the same fires, damage and ruins, and the same disasters in the same
+  place. Any player can rebuild a destroyed building. Vehicles, fire engines included, drive on their own in every
+  game; only the host's put a fire out.
 - **Reconnecting.** When a joiner loses the connection (a timeout, not a kick or the host stopping), the mod joins
   again by itself: up to five attempts over about two minutes, with a **Cancel** button. The host's city is
   downloaded again, so changes made while disconnected are lost. Loading another city or going to the main menu
@@ -66,14 +83,22 @@ One player hosts and the others join. The host's game is the authority for the c
 - **Game speed.** Speed changes are shared. Opening a menu, starting to host or switching away from the game
   doesn't pause the session; the player shows as "in menu" or "away" instead. Someone who joins follows the
   host's speed, whether or not their own game is set to pause after loading.
+- **Map pings.** The ping key (**H** by default) marks the spot under the mouse for everyone, with a ring and a pin in
+  the player's colour and their name, for ten seconds. When it's out of view, a hint at the edge of the screen points
+  to it, and clicking the hint moves the camera there. Each player has one ping at a time, at most one every 1.5 seconds.
 - **In-game HUD.** Shows the players in the session with their cursor colours and what they are doing, the chat,
   and for the host a kick/ban action per player and a button to lift all bans. Other players' cursors are drawn in the world with their name.
+- **Following a player.** **Follow** next to a player's name moves your camera with theirs (position, angle and zoom),
+  so you see the part of the map they see. Moving your own camera, opening the menu or **Stop** ends it, and so does
+  the other player leaving. Only the view is shared, not the panels or tools they have open.
 
 ## Settings
 
 In the game's options, under CS2M:
 
 - **Logging Level**: how much CS2M writes to its log.
+- **Back up the city before hosting**: on by default.
+- **Ping the map**: the key for map pings.
 - **API Server** / **API Server Port** (advanced): the lobby server's UDP address. The default lobby is
   `relay.shep.rip` port `4242`. Saved settings that still point at the old `api.citiesskylinesmultiplayer.com` are
   moved to the default.
@@ -83,7 +108,7 @@ Stored in the mod's settings file but not shown in the options:
 - `LobbyUrl`: the lobby server's HTTP address for the server browser list; the default lobby's is
   `https://cs2.shep.rip`.
 - The last used join address and port, host port and username; whether the HUD is collapsed; the host's player
-  limit; the recently joined sessions; and the addresses the host has banned (these stay on the host's PC).
+  limit; what new joiners may not do; the recently joined sessions; and the addresses the host has banned (these stay on the host's PC).
 
 The host screen has the port, username, an optional password (kept for this game run only) and a player limit
 (the host included; empty for no limit). The join screen lists the lobby's sessions in a **Browse** tab and a

@@ -56,6 +56,8 @@ namespace CS2M
             Log.Info("Loading Mod Settings");
             Settings = new ModSettings(this);
             Settings.RegisterInOptionsUI();
+            Settings.RegisterKeyBindings();
+            PingSystem.Key = Settings.GetAction(ModSettings.PingAction);
 
             // Load saved settings.
             AssetDatabase.global.LoadSettings(Name, Settings, new ModSettings(this));
@@ -81,10 +83,14 @@ namespace CS2M
             CS2M.Patches.ServiceUpkeepPatch.Apply(harmony);
             CS2M.Patches.MenuPausePatch.Apply(harmony);
             CS2M.Patches.HostContentPatch.Apply(harmony);
+            CS2M.Patches.PermissionPatch.Apply(harmony);
 
             // Set up systems
             updateSystem.UpdateBefore<NetworkingSystem>(SystemUpdatePhase.PreSimulation);
             updateSystem.UpdateAt<UISystem>(SystemUpdatePhase.UIUpdate);
+            // What the host lets each player do
+            updateSystem.UpdateAt<PermissionsUISystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateAt<ToolGuardSystem>(SystemUpdatePhase.PreTool);
             // Zoning: capture on the frame the zone tool applies, apply what other players send
             updateSystem.UpdateBefore<ZoneCaptureSystem, ApplyZonesSystem>(SystemUpdatePhase.ApplyTool);
             updateSystem.UpdateAfter<ZoneApplySystem, NetworkingSystem>(SystemUpdatePhase.PreSimulation);
@@ -97,11 +103,14 @@ namespace CS2M
             // The host decides building spawns, level-ups, abandonment and money; joiners copy it
             updateSystem.UpdateAfter<HostAuthoritySystem, NetworkingSystem>(SystemUpdatePhase.PreSimulation);
             updateSystem.UpdateBefore<SpawnCaptureSystem, GenerateObjectsSystem>(SystemUpdatePhase.Modification1);
+            updateSystem.UpdateAt<GrownRemovalSystem>(SystemUpdatePhase.ModificationEnd);
+            updateSystem.UpdateBefore<AlertSyncSystem, Game.Notifications.IconCommandSystem>(SystemUpdatePhase.ModificationEnd);
             updateSystem.UpdateBefore<ChargeCaptureSystem, ToolApplySystem>(SystemUpdatePhase.ApplyTool);
             // Roads as applied: what the click created and removed, then the zoning of the new blocks
             updateSystem.UpdateBefore<NetApplyMarkerSystem, ApplyNetSystem>(SystemUpdatePhase.ApplyTool);
             updateSystem.UpdateAfter<NetDiffCaptureSystem, ToolOutputBarrier>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAfter<NetDiffApplySystem, NetworkingSystem>(SystemUpdatePhase.PreSimulation);
+            updateSystem.UpdateAfter<ConnectionRepairSystem, NetworkingSystem>(SystemUpdatePhase.PreSimulation);
             // Buildings and props placed with the object tool; taxes, budgets and the host's population
             updateSystem.UpdateBefore<PlaceCaptureSystem, ApplyObjectsSystem>(SystemUpdatePhase.ApplyTool);
             // Buildings finished by the area tool (drawn lots, e.g. landfill): sent from the applied result
@@ -116,8 +125,13 @@ namespace CS2M
             updateSystem.UpdateBefore<BudgetFiguresSystem, Game.UI.InGame.CityInfoUISystem>(SystemUpdatePhase.UIUpdate);
             // Other players' cursors: share ours, draw theirs as rings with name labels
             updateSystem.UpdateAfter<CursorSystem, ToolRaycastSystem>(SystemUpdatePhase.Raycast);
+            // Following another player's camera, with the pose that came with their cursor
+            updateSystem.UpdateBefore<CameraFollowSystem, CameraUpdateSystem>(SystemUpdatePhase.PreCulling);
             updateSystem.UpdateBefore<CursorOverlaySystem, OverlayRenderSystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<CursorUISystem>(SystemUpdatePhase.UIUpdate);
+            // Map pings: the key, name labels and edge hints, and the rings on the ground
+            updateSystem.UpdateAt<PingSystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateBefore<PingOverlaySystem, OverlayRenderSystem>(SystemUpdatePhase.Rendering);
             // Each feature registers its own systems
             CS2M.BaseGame.Features.RoadUpgradesFeature.Register(updateSystem);
             CS2M.BaseGame.Features.AreasPoliciesFeature.Register(updateSystem);
@@ -125,6 +139,7 @@ namespace CS2M
             CS2M.BaseGame.Features.TerrainWaterFeature.Register(updateSystem);
             CS2M.BaseGame.Features.BuildingExtrasFeature.Register(updateSystem);
             CS2M.BaseGame.Features.ProgressionSessionFeature.Register(updateSystem);
+            CS2M.BaseGame.Features.HazardsFeature.Register(updateSystem);
             CS2M.BaseGame.Features.DesyncFeature.Register(updateSystem);
             Log.Info("Loading complete");
         }

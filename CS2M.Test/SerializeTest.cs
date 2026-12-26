@@ -224,30 +224,32 @@ namespace CS2M.Test
             {
                 SenderId = 42,
                 WorldSlice = Array.Empty<byte>(),
-                RemainingBytes = 37,
-                NewTransfer = false
+                Transfer = 1,
+                TotalBytes = 100,
+                Offset = 37
             };
 
             byte[] blob = MessagePackSerializer.Serialize(cmd, model);
             Console.WriteLine("[{0}]", string.Join(", ", blob));
-            Assert.That(blob, Has.Length.EqualTo(10));
+            Assert.That(blob, Has.Length.EqualTo(12));
 
             int arraySize = int.MaxValue / 32;
             cmd = new WorldTransferCommand
             {
                 SenderId = int.MaxValue,
                 WorldSlice = new byte[arraySize],
-                RemainingBytes = int.MaxValue,
-                NewTransfer = true
+                Transfer = int.MaxValue,
+                TotalBytes = int.MaxValue,
+                Offset = int.MaxValue
             };
 
             blob = MessagePackSerializer.Serialize(cmd, model);
             Console.WriteLine("[{0}]", string.Join(", ", blob));
 
             // Test if max packet overhead was estimated correctly
-            // 1 - 5 bytes type id, 2 bytes "NewTransfer", 2 - 6 bytes "RemainingBytes", 2 - 6 bytes "SenderId", 3 - 6 bytes "WorldSlice" overhead
-            // type id is just one byte, so max overhead would in theory be 25, but here is 21
-            int maxPacketOverhead = 21;
+            // 2 - 6 bytes each for "Transfer", "TotalBytes", "Offset" and "SenderId", 3 - 6 bytes "WorldSlice" overhead, and the type id
+            // the type id can take 4 bytes more than here, and 35 are kept free, as a slice in one packet is far smaller than this one
+            int maxPacketOverhead = 31;
             Assert.That(blob, Has.Length.EqualTo(arraySize + maxPacketOverhead));
         }
 

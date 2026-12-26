@@ -21,7 +21,9 @@ namespace CS2M.Networking
 {
     public class LocalPlayer : Player
     {
-        private SlicedPacketStream _packetStream;
+        // Joiner: the host's city while it arrives, and the number of the newest transfer seen
+        private WorldDownload _download;
+        private int _transfer;
         private readonly SaveLoadHelper _saveLoadHelper;
         private NetworkManager _networkManager;
         private UISystem _uiSystem;
@@ -56,6 +58,8 @@ namespace CS2M.Networking
         {
             // Whatever a previous connection left waiting is already in the city we're about to download
             InboundQueues.ClearAll();
+            _download = null;
+            _transfer = 0;
 
             _connectionConfig = connectionConfig;
             _networkManager = new NetworkManager();
@@ -389,78 +393,79 @@ namespace CS2M.Networking
             // map packets have been received by `SliceReceived` below.
             PlayerStatus = PlayerStatus.DOWNLOADING_MAP;
             _uiSystem.SetLoadProgress(0, 0);
+            FinishDownload();
             return true;
         }
 
-        /// <summary>
-        ///     Largest city we accept from a host.
-        /// </summary>
-        private const long MaxWorldBytes = 1024L * 1024 * 1024;
-
-        // The size the first slice announced (its length plus RemainingBytes)
-        private long _expectedWorldBytes;
-
         public void SliceReceived(WorldTransferCommand cmd)
         {
-            if (PlayerType != PlayerType.CLIENT)
+            // What's left of a transfer that a newer one replaced
+            if (PlayerType != PlayerType.CLIENT || cmd.Transfer < _transfer)
             {
                 return;
             }
 
-            if (cmd.WorldSlice == null || cmd.RemainingBytes < 0 || (cmd.NewTransfer && cmd.WorldSlice.Length == 0))
+            if (cmd.Transfer > _transfer && !StartDownload(cmd))
             {
-                Log.Warn("Received an invalid world slice");
                 return;
             }
+
+            // Null when this transfer was turned down
+            if (_download == null)
+            {
+                return;
+            }
+
+            if (cmd.TotalBytes != _download.TotalBytes || !_download.Add(cmd.Offset, cmd.WorldSlice))
+            {
+                Log.Warn("Received a world slice that doesn't fit the transfer");
+                _download = null;
+                DownloadFailed();
+                return;
+            }
+
+            _uiSystem.SetLoadProgress(_download.ReceivedBytes, _download.TotalBytes - _download.ReceivedBytes);
+            FinishDownload();
+        }
+
+        /// <summary>
+        ///     The first slice to arrive of a city the host sends.
+        /// </summary>
+        private bool StartDownload(WorldTransferCommand cmd)
+        {
+            _transfer = cmd.Transfer;
+            _download = null;
 
             // Resync: the host sends the city again while we're playing. Going back to downloading sets the
             // multiplayer role to None, so the sync systems hold what arrives until the reloaded city is running.
-            if (cmd.NewTransfer && PlayerStatus == PlayerStatus.PLAYING)
+            if (PlayerStatus == PlayerStatus.PLAYING)
             {
                 Log.Info("Resync: the host is sending its city again");
                 PlayerStatus = PlayerStatus.DOWNLOADING_MAP;
                 _uiSystem.SetLoadProgress(0, 0);
             }
 
-            if (PlayerStatus != PlayerStatus.DOWNLOADING_MAP)
+            // The answer to our join request travels on another channel, so slices can overtake it
+            if (PlayerStatus != PlayerStatus.DOWNLOADING_MAP && PlayerStatus != PlayerStatus.CONNECTION_ESTABLISHED)
             {
-                Log.Warn("Received world slice, but not in downloading state");
-                return;
+                Log.Warn("Received a city, but not in downloading state");
+                return false;
             }
 
-            if (cmd.NewTransfer)
+            if (cmd.TotalBytes <= 0 || cmd.TotalBytes > WorldDownload.MaxBytes)
             {
-                _expectedWorldBytes = (long)cmd.WorldSlice.Length + cmd.RemainingBytes;
-                if (_expectedWorldBytes > MaxWorldBytes)
-                {
-                    Log.Warn($"The host's city is {_expectedWorldBytes} bytes, more than the {MaxWorldBytes} allowed");
-                    _packetStream = null;
-                    DownloadFailed();
-                    return;
-                }
-
-                _packetStream = new SlicedPacketStream(cmd.WorldSlice.Length);
-            }
-            else if (_packetStream == null)
-            {
-                Log.Warn("Received world slice without initialized packet stream");
+                Log.Warn($"The host's city is {cmd.TotalBytes} bytes, more than the {WorldDownload.MaxBytes} allowed");
                 DownloadFailed();
-                return;
+                return false;
             }
 
-            // Every slice must add up to what the first one announced
-            if (_packetStream.Length + cmd.WorldSlice.Length + cmd.RemainingBytes != _expectedWorldBytes)
-            {
-                Log.Warn("Received a world slice that doesn't fit the transfer");
-                _packetStream = null;
-                DownloadFailed();
-                return;
-            }
+            _download = new WorldDownload(cmd.TotalBytes);
+            return true;
+        }
 
-            _packetStream.AppendSlice(cmd.WorldSlice);
-            _uiSystem.SetLoadProgress((int)_packetStream.Length, cmd.RemainingBytes);
-
-            if (cmd.RemainingBytes == 0)
+        private void FinishDownload()
+        {
+            if (_download != null && _download.Complete)
             {
                 LoadingMap();
             }
@@ -480,20 +485,22 @@ namespace CS2M.Networking
                 return;
             }
 
+            WorldDownload city = _download;
+            _download = null;
             PlayerStatus = PlayerStatus.LOADING_MAP;
             TaskManager.instance.EnqueueTask("LoadMap", async () =>
             {
                 bool success = false;
                 try
                 {
-                    success = await _saveLoadHelper.LoadGame(_packetStream);
+                    success = await _saveLoadHelper.LoadGame(city);
                 }
                 catch (Exception e)
                 {
                     Log.Error("Loading the host's city failed", e);
                 }
 
-                _packetStream = null; // Clean up save game memory
+                city = null; // Clean up save game memory
                 if (success)
                 {
                     Playing();
@@ -568,6 +575,7 @@ namespace CS2M.Networking
 
             _networkManager?.Stop();
             HostContent.Clear();
+            Permissions.Allowed = Permission.All;
 
             PlayerStatus = PlayerStatus.INACTIVE;
             PlayerType = PlayerType.NONE;

@@ -76,6 +76,12 @@ namespace CS2M.BaseGame.Systems
             // made, so a joiner follows the host's speed first and only shares changes after that.
             bool following = Command.CurrentRole == MultiplayerRole.Client && _known < 0f;
             bool changedHere = speed != _known && !following;
+            if (changedHere && Permissions.Block(Permission.Speed))
+            {
+                _simulationSystem.selectedSpeed = _known;
+                return;
+            }
+
             bool hostRepeat = Command.CurrentRole == MultiplayerRole.Server && now - _lastHostSend > HostRepeat;
             if (changedHere || hostRepeat)
             {

@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using CS2M.API.Commands;
 using CS2M.BaseGame.Commands;
 using Game;
+using Game.Common;
 using Game.Prefabs;
 using Game.Tools;
 using Unity.Collections;
@@ -10,11 +12,13 @@ namespace CS2M.BaseGame.Systems
 {
     /// <summary>
     ///     Host only. Runs just before GenerateObjectsSystem and sends each growable building definition
-    ///     the zone spawner made (permanent + construction, no owner, not replacing anything).
+    ///     the zone spawner made (permanent + construction, no owner, not replacing anything), together with the
+    ///     definitions of its surfaces and paths, which point at it by prefab, position and rotation.
     /// </summary>
     public partial class SpawnCaptureSystem : GameSystemBase
     {
         private EntityQuery _definitions;
+        private EntityQuery _parts;
         private PrefabSystem _prefabSystem;
 
         protected override void OnCreate()
@@ -26,6 +30,8 @@ namespace CS2M.BaseGame.Systems
                 All = new[] { ComponentType.ReadOnly<CreationDefinition>(), ComponentType.ReadOnly<ObjectDefinition>() },
                 None = new[] { ComponentType.ReadOnly<OwnerDefinition>() }
             });
+            _parts = GetEntityQuery(ComponentType.ReadOnly<CreationDefinition>(), ComponentType.ReadOnly<OwnerDefinition>(),
+                ComponentType.ReadOnly<Updated>());
             RequireForUpdate(_definitions);
         }
 
@@ -37,6 +43,7 @@ namespace CS2M.BaseGame.Systems
             }
 
             using (NativeArray<Entity> entities = _definitions.ToEntityArray(Allocator.Temp))
+            using (NativeArray<Entity> parts = _parts.ToEntityArray(Allocator.Temp))
             {
                 foreach (Entity entity in entities)
                 {
@@ -47,35 +54,85 @@ namespace CS2M.BaseGame.Systems
                         continue;
                     }
 
-                    string prefab = PrefabLookup.Name(_prefabSystem, definition.m_Prefab);
-                    if (prefab == null)
+                    DefinitionData building = Definitions.Describe(EntityManager, _prefabSystem, entity);
+                    if (building.Prefab == null)
                     {
                         continue;
                     }
 
+                    var definitions = new List<DefinitionData> { building };
                     ObjectDefinition o = EntityManager.GetComponentData<ObjectDefinition>(entity);
-                    Command.SendToAll(new SpawnCommand
+                    foreach (Entity part in parts)
                     {
-                        Prefab = prefab,
-                        CreationFlags = (uint)definition.m_Flags,
-                        RandomSeed = definition.m_RandomSeed,
-                        Attached = NetRefs.Describe(EntityManager, definition.m_Attached, _prefabSystem),
-                        Position = NetRefs.F(o.m_Position),
-                        LocalPosition = NetRefs.F(o.m_LocalPosition),
-                        Scale = NetRefs.F(o.m_Scale),
-                        Rotation = Definitions.Q(o.m_Rotation),
-                        LocalRotation = Definitions.Q(o.m_LocalRotation),
-                        Elevation = o.m_Elevation,
-                        Intensity = o.m_Intensity,
-                        Age = o.m_Age,
-                        IsDecoration = o.m_IsDecoration,
-                        ParentMesh = o.m_ParentMesh,
-                        GroupIndex = o.m_GroupIndex,
-                        Probability = o.m_Probability,
-                        PrefabSubIndex = o.m_PrefabSubIndex
-                    });
-                    BaseGameLog.Info($"Spawn sent: {prefab} at {o.m_Position}");
+                        OwnerDefinition owner = EntityManager.GetComponentData<OwnerDefinition>(part);
+                        if (owner.m_Prefab == definition.m_Prefab && owner.m_Position.Equals(o.m_Position) &&
+                            EntityManager.GetComponentData<CreationDefinition>(part).m_Original == Entity.Null)
+                        {
+                            definitions.Add(Definitions.Describe(EntityManager, _prefabSystem, part));
+                        }
+                    }
+
+                    Command.SendToAll(new GrowCommand { Definitions = definitions.ToArray() });
+                    BaseGameLog.Info($"Spawn sent: {building.Prefab} at {o.m_Position} with {definitions.Count - 1} part(s)");
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Host only. Runs in ModificationEnd, where everything removed this frame still exists, and sends the grown
+    ///     buildings among it. Those a player bulldozed are sent twice, which the joiners ignore.
+    /// </summary>
+    public partial class GrownRemovalSystem : GameSystemBase
+    {
+        private EntityQuery _removed;
+        private PrefabSystem _prefabSystem;
+
+        protected override void OnCreate()
+        {
+            base.OnCreate();
+            _prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
+            _removed = GetEntityQuery(new EntityQueryDesc
+            {
+                All = new[]
+                {
+                    ComponentType.ReadOnly<Game.Buildings.Building>(), ComponentType.ReadOnly<Deleted>(),
+                    ComponentType.ReadOnly<PrefabRef>()
+                },
+                None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Owner>() }
+            });
+            RequireForUpdate(_removed);
+        }
+
+        protected override void OnUpdate()
+        {
+            if (Command.CurrentRole != MultiplayerRole.Server || Command.SendToAll == null)
+            {
+                return;
+            }
+
+            var buildings = new List<NetRef>();
+            using (NativeArray<Entity> entities = _removed.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity entity in entities)
+                {
+                    if (!NetRefs.IsGrown(EntityManager, EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab))
+                    {
+                        continue;
+                    }
+
+                    NetRef building = NetRefs.Describe(EntityManager, entity, _prefabSystem);
+                    if (building.Kind == 3)
+                    {
+                        buildings.Add(building);
+                    }
+                }
+            }
+
+            if (buildings.Count > 0)
+            {
+                Command.SendToAll(new GrownRemovedCommand { Buildings = buildings.ToArray() });
+                BaseGameLog.Info($"Grown buildings removed: {buildings.Count} sent");
             }
         }
     }

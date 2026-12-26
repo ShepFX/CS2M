@@ -1,0 +1,77 @@
+$line: rgba(255, 255, 255, 0.08);
+
+// what one player may do, on a line of its own under their name (.player wraps, see hud.module.scss)
+.box {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 4rem 0 6rem 0;
+}
+
+.joiners {
+    display: flex;
+    flex-direction: column;
+    padding: 6rem 10rem;
+    border-bottom: 1rem solid $line;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.title {
+    font-size: 11rem;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.toggles {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 4rem 0 0 0;
+}
+
+.on, .off {
+    display: flex;
+    align-items: center;
+    margin: 0 4rem 4rem 0;
+    padding: 2rem 8rem;
+    border-radius: 4rem;
+    font-size: 11rem;
+    font-weight: bold;
+}
+
+.on {
+    background-color: rgba(214, 255, 63, 0.85);
+    color: #101318;
+}
+
+.off {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.mark {
+    margin-right: 4rem;
+}
+
+// above the toolbar, in the middle; never in the way of a click
+.noticeLayer {
+    position: absolute;
+    left: 0;
+    bottom: 190rem;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.notice {
+    padding: 8rem 14rem;
+    border-radius: 8rem;
+    background-color: rgba(16, 19, 24, 0.9);
+    border: 1rem solid rgba(226, 49, 42, 0.6);
+    color: white;
+    font-size: 14rem;
+}

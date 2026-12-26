@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Colossal.Collections;
 using Colossal.Mathematics;
 using CS2M.BaseGame.Commands;
@@ -113,6 +114,153 @@ namespace CS2M.BaseGame
             return netRef.Kind == 1 ? NearestNode(em, netTree, a, out entity) : NearestEdge(em, netTree, a, V3(netRef.B), out entity);
         }
 
+        /// <summary>
+        ///     Finds a building as <see cref="Resolve" /> does. A grown building is also found by its place alone:
+        ///     only one fits on a plot, and its prefab changes at slightly different times when it levels up.
+        /// </summary>
+        public static bool ResolveBuilding(EntityManager em, NetRef netRef, out Entity entity, PrefabSystem prefabSystem)
+        {
+            if (Resolve(em, netRef, out entity, prefabSystem) && entity != Entity.Null)
+            {
+                return true;
+            }
+
+            Game.Objects.SearchSystem objects = em.World?.GetExistingSystemManaged<Game.Objects.SearchSystem>();
+            if (objects == null || netRef == null || netRef.Kind != 3 || !Inbound.InMap(netRef.A))
+            {
+                return false;
+            }
+
+            NativeQuadTree<Entity, QuadTreeBoundsXZ> tree = objects.GetStaticSearchTree(true, out JobHandle deps);
+            deps.Complete();
+            return NearestObject(em, tree, Entity.Null, V3(netRef.A), out entity);
+        }
+
+        /// <summary>
+        ///     Whether this is the prefab of a building that grows in a zone by itself.
+        /// </summary>
+        public static bool IsGrown(EntityManager em, Entity prefab) =>
+            em.HasComponent<SpawnableBuildingData>(prefab) && !em.HasComponent<SignatureBuildingData>(prefab);
+
+        // ---------- junctions ----------
+
+        /// <summary>
+        ///     Whether networks of these two types can share a junction: a water pipe can't end at a road.
+        /// </summary>
+        private static bool CanConnect(EntityManager em, Entity a, Entity b)
+        {
+            if (a == b || !em.HasComponent<NetData>(a) || !em.HasComponent<NetData>(b))
+            {
+                return a == b;
+            }
+
+            NetData first = em.GetComponentData<NetData>(a), second = em.GetComponentData<NetData>(b);
+            return NetUtils.CanConnect(first, second);
+        }
+
+        /// <summary>
+        ///     The junctions at this spot that a network of this type can use, however many there are.
+        /// </summary>
+        public static List<Entity> JunctionsAt(EntityManager em, float3 position, Entity netPrefab, float distance, float height)
+        {
+            var junctions = new List<Entity>();
+            Game.Net.SearchSystem nets = em.World?.GetExistingSystemManaged<Game.Net.SearchSystem>();
+            if (nets == null)
+            {
+                return junctions;
+            }
+
+            NativeQuadTree<Entity, QuadTreeBoundsXZ> tree = nets.GetNetSearchTree(true, out JobHandle deps);
+            deps.Complete();
+            NativeList<Entity> found = Near(tree, position);
+            for (int i = 0; i < found.Length; i++)
+            {
+                if (em.HasComponent<Node>(found[i]) && Live(em, found[i]) &&
+                    IsAt(em, found[i], position, netPrefab, distance, height) && !junctions.Contains(found[i]))
+                {
+                    junctions.Add(found[i]);
+                }
+            }
+
+            found.Dispose();
+            return junctions;
+        }
+
+        /// <summary>
+        ///     The building's own junction for this type of network nearest to this spot, or none.
+        /// </summary>
+        public static Entity OwnJunction(EntityManager em, Entity building, float3 position, Entity netPrefab, float distance)
+        {
+            Entity nearest = Entity.Null;
+            if (!em.HasBuffer<Game.Net.SubNet>(building))
+            {
+                return nearest;
+            }
+
+            float best = float.MaxValue;
+            DynamicBuffer<Game.Net.SubNet> own = em.GetBuffer<Game.Net.SubNet>(building, true);
+            for (int i = 0; i < own.Length; i++)
+            {
+                Entity node = own[i].m_SubNet;
+                if (!em.HasComponent<Node>(node) || !Live(em, node) ||
+                    !IsAt(em, node, position, netPrefab, distance, float.MaxValue))
+                {
+                    continue;
+                }
+
+                float square = math.distancesq(em.GetComponentData<Node>(node).m_Position, position);
+                if (square < best)
+                {
+                    best = square;
+                    nearest = node;
+                }
+            }
+
+            return nearest;
+        }
+
+        private static bool IsAt(EntityManager em, Entity node, float3 position, Entity netPrefab, float distance, float height)
+        {
+            float3 at = em.GetComponentData<Node>(node).m_Position;
+            return math.distance(at.xz, position.xz) <= distance && math.abs(at.y - position.y) <= height &&
+                   em.HasComponent<PrefabRef>(node) && CanConnect(em, em.GetComponentData<PrefabRef>(node).m_Prefab, netPrefab);
+        }
+
+        /// <summary>
+        ///     The junction a network of this type should end at, or none if it needs a new one. The building it was
+        ///     connected to in the other game comes first; then a junction at the same position.
+        /// </summary>
+        public static Entity FindJunction(EntityManager em, float3 position, Entity netPrefab, Entity building = default)
+        {
+            Entity own = building != Entity.Null ? OwnJunction(em, building, position, netPrefab, 2f) : Entity.Null;
+            if (own != Entity.Null)
+            {
+                return own;
+            }
+
+            float best = MatchDistanceSq;
+            Entity nearest = Entity.Null;
+            foreach (Entity node in JunctionsAt(em, position, netPrefab, math.sqrt(MatchDistanceSq), math.sqrt(MatchDistanceSq)))
+            {
+                float square = math.distancesq(em.GetComponentData<Node>(node).m_Position, position);
+                if (square < best)
+                {
+                    best = square;
+                    nearest = node;
+                }
+            }
+
+            return nearest;
+        }
+
+        public static void MarkUpdated(EntityManager em, Entity entity)
+        {
+            if (!em.HasComponent<Updated>(entity))
+            {
+                em.AddComponent<Updated>(entity);
+            }
+        }
+
         // ---------- search tree lookups ----------
 
         private struct Collector : INativeQuadTreeIterator<Entity, QuadTreeBoundsXZ>, IUnsafeQuadTreeIterator<Entity, QuadTreeBoundsXZ>
@@ -146,6 +294,7 @@ namespace CS2M.BaseGame
         private static bool Live(EntityManager em, Entity entity) =>
             em.Exists(entity) && !em.HasComponent<Temp>(entity) && !em.HasComponent<Deleted>(entity);
 
+        // Entity.Null as the prefab: any grown building
         private static bool NearestObject(EntityManager em, NativeQuadTree<Entity, QuadTreeBoundsXZ> tree, Entity prefab, float3 a, out Entity entity)
         {
             entity = Entity.Null;
@@ -158,7 +307,7 @@ namespace CS2M.BaseGame
                     Entity candidate = found[i];
                     if (!Live(em, candidate) || !em.HasComponent<PrefabRef>(candidate) ||
                         !em.HasComponent<Game.Objects.Transform>(candidate) ||
-                        em.GetComponentData<PrefabRef>(candidate).m_Prefab != prefab)
+                        !Fits(em, em.GetComponentData<PrefabRef>(candidate).m_Prefab, prefab))
                     {
                         continue;
                     }
@@ -178,6 +327,9 @@ namespace CS2M.BaseGame
 
             return entity != Entity.Null;
         }
+
+        private static bool Fits(EntityManager em, Entity candidate, Entity wanted) =>
+            wanted == Entity.Null ? IsGrown(em, candidate) : candidate == wanted;
 
         private static bool NearestNode(EntityManager em, NativeQuadTree<Entity, QuadTreeBoundsXZ> tree, float3 a, out Entity entity)
         {

@@ -35,6 +35,7 @@ namespace CS2M.Networking
             typeof(RoadUpgradeCommand),
             typeof(BulldozeCommand),
             typeof(PlaceCommand),
+            typeof(RebuildCommand),
             typeof(ZoneCellsCommand),
             typeof(AreaChangeCommand),
             typeof(TerrainBrushCommand),
@@ -59,6 +60,7 @@ namespace CS2M.Networking
             typeof(DesyncReportCommand),
             // Presence
             typeof(CursorCommand),
+            typeof(PingCommand),
             typeof(ChatMessageCommand),
         };
 
@@ -103,10 +105,10 @@ namespace CS2M.Networking
         public const int ChannelsCount = 4;
 
         /// <summary>
-        ///     ReliableOrdered channel for the world transfer and the join handshake (so the success
-        ///     message is always ahead of the first slice).
+        ///     ReliableOrdered channel for the join handshake. The city itself goes over the ReliableUnordered
+        ///     channels (see WorldUpload).
         /// </summary>
-        public const byte WorldChannel = 1;
+        public const byte JoinChannel = 1;
 
         /// <summary>
         ///     ReliableOrdered channel for everything else (world edits).
@@ -162,11 +164,16 @@ namespace CS2M.Networking
                 method = DeliveryMethod.ReliableSequenced;
                 channel = 3;
             }
-            else if (type == typeof(WorldTransferCommand) || type == typeof(PreconditionsSuccessCommand) ||
-                     type == typeof(PreconditionsErrorCommand))
+            else if (type == typeof(WorldTransferCommand))
+            {
+                // WorldUpload picks the channel for each slice
+                method = DeliveryMethod.ReliableUnordered;
+                channel = 0;
+            }
+            else if (type == typeof(PreconditionsSuccessCommand) || type == typeof(PreconditionsErrorCommand))
             {
                 method = DeliveryMethod.ReliableOrdered;
-                channel = WorldChannel;
+                channel = JoinChannel;
             }
             else
             {

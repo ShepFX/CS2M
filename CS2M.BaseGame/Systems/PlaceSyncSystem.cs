@@ -85,6 +85,12 @@ namespace CS2M.BaseGame.Systems
                 };
             }
 
+            if (em.HasComponent<Game.Net.Upgraded>(entity))
+            {
+                CompositionFlags flags = em.GetComponentData<Game.Net.Upgraded>(entity).m_Flags;
+                data.Upgrades = new[] { (uint)flags.m_General, (uint)flags.m_Left, (uint)flags.m_Right };
+            }
+
             if (em.HasBuffer<Game.Areas.Node>(entity))
             {
                 DynamicBuffer<Game.Areas.Node> nodes = em.GetBuffer<Game.Areas.Node>(entity, true);
@@ -105,8 +111,10 @@ namespace CS2M.BaseGame.Systems
 
         /// <summary>
         ///     Queues a permanent definition (created Deleted, so the game's generators build it this frame).
+        ///     With joinExisting, roads that end at an existing junction are connected to it.
         /// </summary>
-        public static bool Create(EntityManager em, PrefabSystem prefabs, EntityCommandBuffer buffer, DefinitionData data)
+        public static bool Create(EntityManager em, PrefabSystem prefabs, EntityCommandBuffer buffer, DefinitionData data,
+            bool joinExisting = true)
         {
             Entity prefab = string.IsNullOrEmpty(data.Prefab) ? Entity.Null : PrefabLookup.Find(em, prefabs, data.Prefab);
             if (!string.IsNullOrEmpty(data.Prefab) && prefab == Entity.Null)
@@ -179,8 +187,17 @@ namespace CS2M.BaseGame.Systems
                     m_Elevation = new float2(data.Course.Elevation[0], data.Course.Elevation[1]),
                     m_Length = data.Course.Length,
                     m_FixedIndex = data.Course.FixedIndex,
-                    m_StartPosition = RoadApplySystem.Pos(em, data.Course.Start, joinExisting: true),
-                    m_EndPosition = RoadApplySystem.Pos(em, data.Course.End, joinExisting: true)
+                    m_StartPosition = RoadApplySystem.Pos(em, data.Course.Start, joinExisting, prefab),
+                    m_EndPosition = RoadApplySystem.Pos(em, data.Course.End, joinExisting, prefab)
+                });
+            }
+
+            if (data.Upgrades != null)
+            {
+                buffer.AddComponent(entity, new Game.Net.Upgraded
+                {
+                    m_Flags = new CompositionFlags((CompositionFlags.General)data.Upgrades[0],
+                        (CompositionFlags.Side)data.Upgrades[1], (CompositionFlags.Side)data.Upgrades[2])
                 });
             }
 
@@ -319,6 +336,7 @@ namespace CS2M.BaseGame.Systems
 
                     buffer.Playback(EntityManager);
                     buffer.Dispose();
+                    ConnectionRepairSystem.CheckSoon();
                     BaseGameLog.Info($"Placement received: {built} built, {changed} existing changed, of {definitions.Length} definition(s)");
                 }
                 catch (System.Exception e)

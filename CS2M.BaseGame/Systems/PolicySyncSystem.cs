@@ -61,6 +61,12 @@ namespace CS2M.BaseGame.Systems
             _modifyArchetype = EntityManager.CreateArchetype(ComponentType.ReadWrite<Event>(), ComponentType.ReadWrite<Modify>());
         }
 
+        /// <summary>
+        ///     Whether a change of this policy came from another player and is still on its way in.
+        /// </summary>
+        public bool IsExpected(Entity target, Entity policy) =>
+            _expected.ContainsKey((target, PrefabLookup.Name(_prefabSystem, policy)));
+
         protected override void OnUpdate()
         {
             if (Command.CurrentRole == MultiplayerRole.None)

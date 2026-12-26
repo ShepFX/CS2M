@@ -105,14 +105,27 @@ namespace CS2M.BaseGame.Systems
             {
                 if (_knownTaxes != null && !Same(taxes, _knownTaxes))
                 {
-                    Command.SendToAll?.Invoke(new TaxCommand { Rates = taxes });
+                    if (Permissions.Block(Permission.Money))
+                    {
+                        SetTaxes(_knownTaxes);
+                        taxes = GetTaxes();
+                    }
+                    else
+                    {
+                        Command.SendToAll?.Invoke(new TaxCommand { Rates = taxes });
+                    }
                 }
 
                 _knownTaxes = taxes;
             }
 
             Dictionary<string, int> budgets = GetBudgets();
-            if (_knownBudgets != null && !Same(budgets, _knownBudgets))
+            if (Permissions.IsBlocked(Permission.Money))
+            {
+                RestoreBudgets(budgets);
+                budgets = GetBudgets();
+            }
+            else if (_knownBudgets != null && !Same(budgets, _knownBudgets))
             {
                 var services = new List<string>();
                 var values = new List<int>();
@@ -126,6 +139,37 @@ namespace CS2M.BaseGame.Systems
             }
 
             _knownBudgets = budgets;
+        }
+
+        /// <summary>
+        ///     Puts back what this player changed without the host's permission. A service that wasn't listed before
+        ///     isn't a change they made.
+        /// </summary>
+        private void RestoreBudgets(Dictionary<string, int> budgets)
+        {
+            if (_knownBudgets == null)
+            {
+                return;
+            }
+
+            bool changed = false;
+            foreach (KeyValuePair<string, int> pair in budgets)
+            {
+                if (_knownBudgets.TryGetValue(pair.Key, out int known) && known != pair.Value)
+                {
+                    Entity service = PrefabLookup.Find(EntityManager, _prefabSystem, pair.Key);
+                    if (service != Entity.Null)
+                    {
+                        _budgetSystem.SetServiceBudget(service, known);
+                        changed = true;
+                    }
+                }
+            }
+
+            if (changed)
+            {
+                Permissions.Block(Permission.Money);
+            }
         }
 
         private int[] GetTaxes()

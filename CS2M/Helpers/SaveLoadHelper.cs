@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Colossal.IO.AssetDatabase;
 using Colossal.Serialization.Entities;
+using CS2M.Networking;
 using Game;
 using Game.SceneFlow;
 using Game.Serialization;
@@ -28,7 +29,6 @@ namespace CS2M.Helpers
         private readonly byte[] _sliceBuffer;
 
         private readonly List<byte[]> _slices = new();
-        private int _sliceReadOffset;
         private int _sliceWriteOffset;
 
         private int _streamLength;
@@ -76,41 +76,6 @@ namespace CS2M.Helpers
             throw new NotImplementedException();
         }
 
-        public unsafe int Read(byte* pTarget, int bytes)
-        {
-            // Flush any remaining write bytes
-            Flush();
-
-            int readBytes = 0;
-            while (readBytes < bytes)
-            {
-                int id = _sliceReadOffset / _sliceLength;
-                int offset = _sliceReadOffset % _sliceLength;
-                if (_slices.Count <= id)
-                {
-                    break;
-                }
-
-                byte[] slice = _slices[id];
-                int remain = _sliceLength - offset;
-                int toRead = Math.Min(remain, bytes - readBytes);
-
-                fixed (byte* pSource = slice)
-                {
-                    // Copy the specified number of bytes from source to target.
-                    for (int i = 0; i < toRead; i++)
-                    {
-                        pTarget[readBytes + i] = pSource[offset + i];
-                    }
-                }
-
-                _sliceReadOffset += toRead;
-                readBytes += toRead;
-            }
-
-            return readBytes;
-        }
-
         public override void Write(byte[] buffer, int offset, int count)
         {
             if (offset + count > buffer.Length)
@@ -139,27 +104,6 @@ namespace CS2M.Helpers
         public List<byte[]> GetSlices()
         {
             return _slices;
-        }
-
-        public bool AppendSlice(byte[] slice)
-        {
-            if (slice.Length > _sliceLength)
-            {
-                return false;
-            }
-
-            if (slice.Length < _sliceLength)
-            {
-                Array.Copy(slice, 0, _sliceBuffer, 0, slice.Length);
-                _slices.Add(_sliceBuffer.ToArray());
-            }
-            else
-            {
-                _slices.Add(slice);
-            }
-
-            _streamLength += _sliceLength;
-            return true;
         }
 
         public void Clear()
@@ -208,7 +152,8 @@ namespace CS2M.Helpers
             // See GameManager::Save
             while (_saveGameSystem.Enabled)
             {
-                // TODO: Sleep?
+                // another save is running, and it needs the main thread to finish
+                await Task.Yield();
             }
 
             var watch = new Stopwatch();
@@ -218,28 +163,33 @@ namespace CS2M.Helpers
             bool autoSaveEnabled = SharedSettings.instance.general.autoSave;
             SharedSettings.instance.general.autoSave = false;
 
-            // Cleanup memory
-            Resources.UnloadUnusedAssets();
-            GC.Collect();
+            try
+            {
+                // Cleanup memory
+                Resources.UnloadUnusedAssets();
+                GC.Collect();
 
-            Log.Debug($"[SaveGame] GC took {watch.ElapsedMilliseconds}ms");
-            watch.Restart();
+                Log.Debug($"[SaveGame] GC took {watch.ElapsedMilliseconds}ms");
+                watch.Restart();
 
-            // Save game to packet stream
-            var stream = new SlicedPacketStream(sliceLength);
-            _saveGameSystem.stream = stream;
-            _saveGameSystem.context = new Context(Purpose.SaveGame, Version.current, Hash128.Empty);
-            await _saveGameSystem.RunOnce();
-            stream.Flush();
+                // Save game to packet stream
+                var stream = new SlicedPacketStream(sliceLength);
+                _saveGameSystem.stream = stream;
+                _saveGameSystem.context = new Context(Purpose.SaveGame, Version.current, Hash128.Empty);
+                await _saveGameSystem.RunOnce();
+                stream.Flush();
 
-            Log.Debug($"[SaveGame] Save took {watch.ElapsedMilliseconds}ms");
-
-            // Re-enable autosave if needed
-            SharedSettings.instance.general.autoSave = autoSaveEnabled;
-            return stream;
+                Log.Debug($"[SaveGame] Save took {watch.ElapsedMilliseconds}ms");
+                return stream;
+            }
+            finally
+            {
+                // Re-enable autosave if needed
+                SharedSettings.instance.general.autoSave = autoSaveEnabled;
+            }
         }
 
-        public async Task<bool> LoadGame(SlicedPacketStream data)
+        public async Task<bool> LoadGame(WorldDownload data)
         {
             var saveGame = new SaveWrapper();
             ReadSystemPatch.Stream = data;
@@ -270,7 +220,7 @@ namespace CS2M.Helpers
     // ReSharper disable once ClassNeverInstantiated.Global
     internal class ReadSystemPatch
     {
-        public static SlicedPacketStream Stream;
+        public static WorldDownload Stream;
 
         public static unsafe bool Prefix(void* data, int bytes)
         {
@@ -279,7 +229,7 @@ namespace CS2M.Helpers
                 return true;
             }
 
-            int readBytes = Stream.Read((byte*)data, bytes);
+            int readBytes = Stream.Read((IntPtr)data, bytes);
             if (readBytes != bytes)
             {
                 throw new IOException("Failed to read from multiplayer stream!");

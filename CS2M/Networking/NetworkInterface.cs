@@ -6,6 +6,7 @@ using Colossal;
 using CS2M.API;
 using CS2M.API.Commands;
 using CS2M.API.Networking;
+using CS2M.BaseGame;
 using CS2M.Commands;
 using CS2M.Commands.ApiServer;
 using CS2M.Commands.Data.Internal;
@@ -57,9 +58,52 @@ namespace CS2M.Networking
         private int _nextPlayerId = HostPlayerId + 1;
 
         /// <summary>
-        ///     Why the host disconnected us (kicked/banned), shown once in the HUD; null when there's nothing to show.
+        ///     Why the host disconnected us (kicked/banned), or that hosting started without a backup of the city.
+        ///     Shown once in the HUD; null when there's nothing to show.
         /// </summary>
         public static string DisconnectNotice;
+
+        /// <summary>
+        ///     Host: what each player may do.
+        /// </summary>
+        public readonly PlayerPermissions Permissions = new();
+
+        /// <summary>
+        ///     Host: tells a player what they may do.
+        /// </summary>
+        /// <remarks>An overload, because ILRepack can't resolve a default value of an enum from CS2M.BaseGame.</remarks>
+        public void SendPermissions(RemotePlayer player)
+        {
+            SendPermissions(player, Permission.None);
+        }
+
+        /// <summary>
+        ///     Host: tells a player what they may do, and what a refused change needed.
+        /// </summary>
+        public void SendPermissions(RemotePlayer player, Permission refused)
+        {
+            SendToClient(player, new PermissionsCommand
+            {
+                Allowed = (int)Permissions.Get(player.Username), Refused = (int)refused
+            });
+        }
+
+        /// <summary>
+        ///     Host: allows or forbids a player something, from now on.
+        /// </summary>
+        public void SetPermission(int playerId, Permission permission, bool allowed)
+        {
+            RemotePlayer player = LocalPlayer.PlayerType == PlayerType.SERVER ? GetPlayerById(playerId) : null;
+            if (player == null)
+            {
+                return;
+            }
+
+            Permission before = Permissions.Get(player.Username);
+            Permissions.Set(player.Username, allowed ? before | permission : before & ~permission);
+            SendPermissions(player);
+            Log.Info($"Player {playerId} may {(allowed ? "now" : "no longer")}: {permission}");
+        }
 
         // Banned addresses stay on the host's PC (saved in its mod settings) and are never sent anywhere
         private readonly HashSet<string> _bannedAddresses = new();
@@ -154,6 +198,9 @@ namespace CS2M.Networking
         // Players the current save is being sent to
         private readonly HashSet<RemotePlayer> _sendingTo = new();
         private bool _sendingWorld;
+        // Cities on their way to a player, topped up every frame
+        private readonly Dictionary<RemotePlayer, WorldUpload> _uploads = new();
+        private int _lastTransfer;
         private readonly Stopwatch _lastResyncRequest = new();
 
         /// <summary>
@@ -179,6 +226,25 @@ namespace CS2M.Networking
         public void OnUpdate()
         {
             LocalPlayer.OnUpdate();
+            PumpUploads();
+        }
+
+        private void PumpUploads()
+        {
+            if (_uploads.Count == 0)
+            {
+                return;
+            }
+
+            // Players downloading at the same time share the host's upload
+            int lanes = Math.Max(1, WorldUpload.MaxLanes / _uploads.Count);
+            foreach (KeyValuePair<RemotePlayer, WorldUpload> upload in _uploads.ToList())
+            {
+                if (!IsConnected(upload.Key) || upload.Value.Pump(lanes))
+                {
+                    _uploads.Remove(upload.Key);
+                }
+            }
         }
 
         public void Connect(ConnectionConfig connectionConfig)
@@ -280,6 +346,7 @@ namespace CS2M.Networking
             PlayerListConnected.Remove(player);
             PlayerListJoined.Remove(player);
             _worldQueue.Remove(player);
+            _uploads.Remove(player);
             PlayerDisconnectedEvent?.Invoke(player);
         }
 
@@ -291,6 +358,7 @@ namespace CS2M.Networking
             PlayerListConnected.RemoveAll(p => p is RemotePlayer);
             PlayerListJoined.RemoveAll(p => p is RemotePlayer);
             _worldQueue.Clear();
+            _uploads.Clear();
         }
 
         /// <summary>
@@ -308,6 +376,7 @@ namespace CS2M.Networking
             Log.Debug($"RemotePlayer '{player.Username}' ({player.PlayerId}) connected.");
             PlayerListConnected.Add(player);
             PlayerConnectedEvent?.Invoke(player);
+            SendPermissions(player);
 
             SendWorld(new List<RemotePlayer> { player });
             return player;
@@ -375,7 +444,7 @@ namespace CS2M.Networking
                 return;
             }
 
-            if (_worldQueue.Contains(player) || _sendingTo.Contains(player))
+            if (_worldQueue.Contains(player) || _sendingTo.Contains(player) || _uploads.ContainsKey(player))
             {
                 return;
             }
@@ -434,42 +503,23 @@ namespace CS2M.Networking
 
                         // Get max packet size from MTU discovery (the smallest, as every player gets the same slices)
                         int maxPacketSize = batch.Min(p => p.NetPeer.GetMaxSinglePacketSize(DeliveryMethod.ReliableOrdered));
-                        maxPacketSize -= 25; // Maximum packet overhead as computed and tested in `PacketSizeOverhead` unit test
+                        maxPacketSize -= 35; // Maximum packet overhead as computed and tested in `PacketSizeOverhead` unit test
 
                         SaveLoadHelper saveLoadHelper =
                             World.DefaultGameObjectInjectionWorld.GetOrCreateSystemManaged<SaveLoadHelper>();
                         SlicedPacketStream stream = await saveLoadHelper.SaveGame(maxPacketSize);
 
-                        var watch = new Stopwatch();
-                        watch.Start();
-
+                        int transfer = ++_lastTransfer;
                         Log.Debug($"Sending world with size of {stream.Length} bytes to {batch.Count} player(s). Slice size: {maxPacketSize}");
                         foreach (RemotePlayer player in batch)
                         {
-                            if (!IsConnected(player))
+                            // Replaces an older city that is still being sent
+                            if (IsConnected(player))
                             {
-                                continue;
-                            }
-
-                            int remainingBytes = (int)stream.Length;
-                            bool newTransfer = true;
-                            foreach (byte[] slice in stream.GetSlices())
-                            {
-                                remainingBytes -= slice.Length;
-                                var cmd = new WorldTransferCommand
-                                {
-                                    WorldSlice = slice,
-                                    RemainingBytes = remainingBytes,
-                                    NewTransfer = newTransfer,
-                                };
-
-                                CommandInternal.Instance.SendToClient(player, cmd);
-
-                                newTransfer = false;
+                                _uploads[player] = new WorldUpload(player.NetPeer, stream.GetSlices(), (int)stream.Length,
+                                    transfer, CommandInternal.Instance.Serialize);
                             }
                         }
-
-                        Log.Debug($"[SaveGame] Save game packaging took {watch.ElapsedMilliseconds}ms");
                     }
                 }
                 catch (Exception e)

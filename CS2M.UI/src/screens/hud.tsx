@@ -7,10 +7,12 @@ import {format} from "../util/format";
 import mod from "../../mod.json";
 import styles from "./hud.module.scss";
 import {ResyncButton, ResyncStatus} from "./resync";
+import {NewJoinerPermissions} from "./permissions";
 import {DriftBadge, DriftNotice} from "./desync";
+import {FollowButton} from "./follow";
 import {BannedPlayers, DisconnectNotice, PlayerActions} from "./moderation";
 
-interface Player {
+export interface Player {
     n: string;   // name
     c: string;   // cursor colour
     a: string;   // activity
@@ -25,7 +27,7 @@ interface Message {
     text: string;
 }
 
-const playersBinding = bindValue<string>(mod.id, 'Players', '[]');
+export const playersBinding = bindValue<string>(mod.id, 'Players', '[]');
 const collapsedBinding = bindValue<boolean>(mod.id, 'HudCollapsed', false);
 const chatMessagesBinding = bindValue<Array<Message>>(mod.id, 'ChatMessages', []);
 const localChatMessageBinding = bindValue<string>(mod.id, 'LocalChatMessage');
@@ -63,12 +65,15 @@ export const MultiplayerHud = () => {
 
     if (collapsed) {
         return (
-            <button className={styles.collapsed} onClick={() => setVal("SetHudCollapsed", false)}>
-                <span className={styles.dot}/>
-                <span>{players.length}</span>
-                <DriftBadge/>
-                {unread > 0 && <span className={styles.badge}>{unread}</span>}
-            </button>
+            <>
+                <button className={styles.collapsed} onClick={() => setVal("SetHudCollapsed", false)}>
+                    <span className={styles.dot}/>
+                    <span>{players.length}</span>
+                    <DriftBadge/>
+                    {unread > 0 && <span className={styles.badge}>{unread}</span>}
+                </button>
+                <DisconnectNotice place="below"/>
+            </>
         );
     }
 
@@ -80,6 +85,7 @@ export const MultiplayerHud = () => {
                 <button className={styles.hide} onClick={() => setVal("SetHudCollapsed", true)}>–</button>
             </div>
             <DriftNotice/>
+            <DisconnectNotice place="hud"/>
             <div className={styles.players}>
                 {players.map(player => (
                     <div key={player.n} className={styles.player}>
@@ -87,10 +93,12 @@ export const MultiplayerHud = () => {
                         <span className={styles.name}>{player.me ? `${player.n} ${translate("CS2M.UI.Hud.You") ?? ""}` : player.n}</span>
                         {player.d && <span className={styles.drifted} title={translate("CS2M.UI.Desync.PlayerHint") ?? ""}>{translate("CS2M.UI.Desync.Player")}</span>}
                         {player.a && <span className={styles.activity}>{player.a}</span>}
+                        {!player.me && player.id !== undefined && <FollowButton id={player.id} name={player.n}/>}
                         {!player.me && player.id !== undefined && <PlayerActions id={player.id} name={player.n}/>}
                     </div>
                 ))}
             </div>
+            <NewJoinerPermissions/>
             {players.some(p => p.me && p.n.endsWith(" (host)")) && <BannedPlayers/>}
             <div className={styles.messages}>
                 {messages.slice(-VISIBLE_MESSAGES).map((message, i) => message.user === "CS2M" ? (

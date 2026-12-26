@@ -4,10 +4,16 @@ using CS2M.BaseGame.Systems;
 namespace CS2M.BaseGame.Injections
 {
     // The host's decisions about buildings and money (host to joiners only), handled by HostAuthoritySystem.
-    public class SpawnHandler : GuardedHandler<SpawnCommand>
+    public class GrowHandler : GuardedHandler<GrowCommand>
     {
-        protected override bool Validate(SpawnCommand command) => CommandValidation.Validate(command);
-        protected override void Apply(SpawnCommand command) => HostAuthoritySystem.Pending.Enqueue(command);
+        protected override bool Validate(GrowCommand command) => CommandValidation.Validate(command);
+        protected override void Apply(GrowCommand command) => HostAuthoritySystem.Pending.Enqueue(command);
+    }
+
+    public class GrownRemovedHandler : GuardedHandler<GrownRemovedCommand>
+    {
+        protected override bool Validate(GrownRemovedCommand command) => CommandValidation.Validate(command);
+        protected override void Apply(GrownRemovedCommand command) => HostAuthoritySystem.Pending.Enqueue(command);
     }
 
     public class LevelUpHandler : GuardedHandler<LevelUpCommand>

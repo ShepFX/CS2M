@@ -175,8 +175,19 @@ namespace CS2M.BaseGame.Systems
                 StartNode = NetRefs.F(EntityManager.GetComponentData<Node>(edge.m_Start).m_Position),
                 EndNode = NetRefs.F(EntityManager.GetComponentData<Node>(edge.m_End).m_Position),
                 StartElevation = Elev(edge.m_Start),
-                EndElevation = Elev(edge.m_End)
+                EndElevation = Elev(edge.m_End),
+                Owner = OwnerOf(entity),
+                StartOwner = OwnerOf(edge.m_Start),
+                EndOwner = OwnerOf(edge.m_End)
             };
+        }
+
+        private NetRef OwnerOf(Entity entity)
+        {
+            NetRef owner = EntityManager.HasComponent<Owner>(entity)
+                ? NetRefs.Describe(EntityManager, EntityManager.GetComponentData<Owner>(entity).m_Owner, _prefabSystem)
+                : null;
+            return owner?.Kind == 3 ? owner : null;
         }
 
         private float[] Elev(Entity entity)
@@ -261,6 +272,17 @@ namespace CS2M.BaseGame.Systems
         private PrefabSystem _prefabSystem;
         private EntityArchetype _archetype;
 
+        private struct NewJunction
+        {
+            public float3 Position;
+            public Entity Building;
+            public Entity Net;
+            public float Until;
+        }
+
+        // the game gives a building's segment new junctions that belong to the building too; these shouldn't
+        private readonly List<NewJunction> _notOwned = new List<NewJunction>();
+
         protected override void OnCreate()
         {
             base.OnCreate();
@@ -276,9 +298,11 @@ namespace CS2M.BaseGame.Systems
         {
             if (Command.CurrentRole == MultiplayerRole.None)
             {
+                _notOwned.Clear();
                 return;
             }
 
+            _notOwned.RemoveAll(junction => Release(junction) || UnityEngine.Time.realtimeSinceStartup > junction.Until);
             while (Pending.TryDequeue(out NetDiffCommand command))
             {
                 try
@@ -324,10 +348,18 @@ namespace CS2M.BaseGame.Systems
                         float[] c = data.Curve;
                         var curve = new Bezier4x3(new float3(c[0], c[1], c[2]), new float3(c[3], c[4], c[5]),
                             new float3(c[6], c[7], c[8]), new float3(c[9], c[10], c[11]));
+                        CoursePos start = End(data.StartNode, data.StartOwner, MathUtils.StartTangent(curve), data.StartElevation,
+                            0f, CoursePosFlags.IsFirst, prefab, removed);
+                        CoursePos end = End(data.EndNode, data.EndOwner, MathUtils.EndTangent(curve), data.EndElevation,
+                            1f, CoursePosFlags.IsLast, prefab, removed);
+                        Entity owner = Find(data.Owner);
+                        curve.a += start.m_Position - NetRefs.V3(data.StartNode);
+                        curve.d += end.m_Position - NetRefs.V3(data.EndNode);
                         Entity entity = buffer.CreateEntity(_archetype);
                         buffer.SetComponent(entity, new CreationDefinition
                         {
                             m_Prefab = prefab,
+                            m_Owner = owner,
                             m_Flags = CreationFlags.Permanent
                         });
                         buffer.SetComponent(entity, new NetCourse
@@ -336,14 +368,21 @@ namespace CS2M.BaseGame.Systems
                             m_Elevation = new float2(data.Elevation[0], data.Elevation[1]),
                             m_Length = MathUtils.Length(curve),
                             m_FixedIndex = -1,
-                            m_StartPosition = End(NetRefs.V3(data.StartNode), MathUtils.StartTangent(curve), data.StartElevation, 0f, CoursePosFlags.IsFirst, removed),
-                            m_EndPosition = End(NetRefs.V3(data.EndNode), MathUtils.EndTangent(curve), data.EndElevation, 1f, CoursePosFlags.IsLast, removed)
+                            m_StartPosition = start,
+                            m_EndPosition = end
                         });
+                        if (owner != Entity.Null)
+                        {
+                            NotOwned(data.StartOwner, start, owner, prefab);
+                            NotOwned(data.EndOwner, end, owner, prefab);
+                        }
+
                         built++;
                     }
 
                     buffer.Playback(EntityManager);
                     buffer.Dispose();
+                    ConnectionRepairSystem.CheckSoon();
                     BaseGameLog.Info($"Roads received: {built} segment(s) built, {removed.Count} removed, {missing} to remove not found here");
                 }
                 catch (System.Exception e)
@@ -353,14 +392,68 @@ namespace CS2M.BaseGame.Systems
             }
         }
 
-        private CoursePos End(float3 position, float3 tangent, float[] elevation, float delta, CoursePosFlags flags, HashSet<Entity> removed)
+        private void NotOwned(NetRef sentOwner, CoursePos end, Entity building, Entity net)
+        {
+            if (sentOwner == null && end.m_Entity == Entity.Null)
+            {
+                _notOwned.Add(new NewJunction
+                {
+                    Position = end.m_Position, Building = building, Net = net, Until = UnityEngine.Time.realtimeSinceStartup + 2f
+                });
+            }
+        }
+
+        private bool Release(NewJunction junction)
+        {
+            Entity node = NetRefs.FindJunction(EntityManager, junction.Position, junction.Net);
+            if (node == Entity.Null || !EntityManager.HasComponent<Owner>(node) ||
+                EntityManager.GetComponentData<Owner>(node).m_Owner != junction.Building)
+            {
+                return node != Entity.Null;
+            }
+
+            if (EntityManager.HasBuffer<Game.Net.SubNet>(junction.Building))
+            {
+                DynamicBuffer<Game.Net.SubNet> own = EntityManager.GetBuffer<Game.Net.SubNet>(junction.Building);
+                for (int i = own.Length - 1; i >= 0; i--)
+                {
+                    if (own[i].m_SubNet == node)
+                    {
+                        own.RemoveAt(i);
+                    }
+                }
+            }
+
+            EntityManager.RemoveComponent<Owner>(node);
+            NetRefs.MarkUpdated(EntityManager, node);
+            return true;
+        }
+
+        private Entity Find(NetRef building) =>
+            building != null && NetRefs.ResolveBuilding(EntityManager, building, out Entity entity, _prefabSystem) ? entity : Entity.Null;
+
+        private CoursePos End(float[] at, NetRef owner, float3 tangent, float[] elevation, float delta, CoursePosFlags flags,
+            Entity prefab, HashSet<Entity> removed)
         {
             // an existing junction at this spot is reused; otherwise the game makes one (shared by every
             // segment that ends at exactly this position)
-            NetRefs.Resolve(EntityManager, new NetRef { Kind = 1, A = NetRefs.F(position) }, out Entity node);
+            float3 position = NetRefs.V3(at);
+            Entity building = Find(owner);
+            Entity node = NetRefs.FindJunction(EntityManager, position, prefab, building);
             if (removed.Contains(node))
             {
                 node = Entity.Null;
+            }
+
+            if (owner != null && node == Entity.Null)
+            {
+                BaseGameLog.Warn($"No connection point found for a segment ending at {owner.Prefab}, {position}");
+            }
+
+            // the building's own connection point can be a little higher or lower here
+            if (building != Entity.Null && node != Entity.Null)
+            {
+                position = EntityManager.GetComponentData<Node>(node).m_Position;
             }
 
             return new CoursePos

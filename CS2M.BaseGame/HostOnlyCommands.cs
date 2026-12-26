@@ -24,16 +24,21 @@ namespace CS2M.BaseGame
     {
         private static readonly HashSet<Type> HostOnly = new HashSet<Type>
         {
-            typeof(SpawnCommand),
+            typeof(GrowCommand),
+            typeof(GrownRemovedCommand),
             typeof(LevelUpCommand),
             typeof(AbandonCommand),
             typeof(MoneyCommand),
             typeof(PopulationCommand),
             typeof(BudgetFiguresCommand),
             typeof(DistrictNamesCommand),
+            typeof(StreetNamesCommand),
+            typeof(AlertsCommand),
             typeof(ProgressionCommand),
             typeof(DevTreeCommand),
             typeof(MapTilesCommand),
+            typeof(HazardsCommand),
+            typeof(DisastersCommand),
             typeof(FingerprintCommand)
         };
 
