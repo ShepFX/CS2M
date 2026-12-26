@@ -325,13 +325,28 @@ namespace CS2M.Networking
             PlayerStatus = PlayerStatus.LOADING_MAP;
             TaskManager.instance.EnqueueTask("LoadMap", async () =>
             {
-                bool success = await _saveLoadHelper.LoadGame(_packetStream);
+                bool success = false;
+                try
+                {
+                    success = await _saveLoadHelper.LoadGame(_packetStream);
+                }
+                catch (Exception e)
+                {
+                    Log.Error("Loading the host's city failed", e);
+                }
+
+                _packetStream = null; // Clean up save game memory
                 if (success)
                 {
-                    _packetStream = null; // Clean up save game memory
                     Playing();
                 }
-                // TODO: Error handling
+                else if (PlayerStatus == PlayerStatus.LOADING_MAP)
+                {
+                    // The join menu is closed by now, so the notice says it too
+                    _uiSystem.SetJoinErrors("CS2M.UI.JoinError.LoadFailed");
+                    NetworkInterface.DisconnectNotice = "CS2M.UI.JoinError.LoadFailed";
+                    Inactive();
+                }
             });
         }
 

@@ -26,10 +26,11 @@ namespace CS2M.BaseGame.Systems
         private readonly Dictionary<CursorSystem.RemoteCursor, string> _colours = new Dictionary<CursorSystem.RemoteCursor, string>();
         private int _labelsVersion = -1;
 
-        // Players for the multiplayer HUD: [{"n": name, "c": colour, "a": activity, "me": bool}], empty when not in a session
+        // Players for the multiplayer HUD: [{"n": name, "c": colour, "a": activity, "me": bool, "d": city has drifted (host only)}], empty when not in a session
         private ValueBinding<string> _players;
         private string _lastPlayers = "[]";
         private int _playersVersion = -1;
+        private int _playersDesyncVersion = -1;
         private MultiplayerRole _playersRole = MultiplayerRole.None;
         private string _playersLocalName;
 
@@ -105,12 +106,13 @@ namespace CS2M.BaseGame.Systems
         {
             MultiplayerRole role = Command.CurrentRole;
             string localName = role == MultiplayerRole.None ? null : Command.GetLocalUsername?.Invoke();
-            if (_playersVersion == CursorSystem.Version && _playersRole == role && _playersLocalName == localName)
+            if (_playersVersion == CursorSystem.Version && _playersDesyncVersion == DesyncSystem.Version && _playersRole == role && _playersLocalName == localName)
             {
                 return;
             }
 
             _playersVersion = CursorSystem.Version;
+            _playersDesyncVersion = DesyncSystem.Version;
             _playersRole = role;
             _playersLocalName = localName;
 
@@ -126,7 +128,8 @@ namespace CS2M.BaseGame.Systems
                     CursorSystem.RemoteCursor cursor = pair.Value;
                     sb.Append(",{\"id\":").Append(pair.Key).Append(",\"n\":\"").Append(Escape(cursor.Name))
                         .Append("\",\"c\":\"#").Append(ColorUtility.ToHtmlStringRGB(cursor.Color))
-                        .Append("\",\"a\":\"").Append(Escape(cursor.Activity)).Append("\",\"me\":false}");
+                        .Append("\",\"a\":\"").Append(Escape(cursor.Activity)).Append("\",\"me\":false")
+                        .Append(DesyncSystem.HasDrifted(pair.Key) ? ",\"d\":true}" : "}");
                 }
 
                 json = sb.Append(']').ToString();

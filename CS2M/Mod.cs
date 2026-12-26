@@ -8,6 +8,7 @@ using CS2M.Mods;
 using CS2M.Networking;
 using CS2M.Settings;
 using CS2M.UI;
+using CS2M.Util;
 using Game;
 using Game.Modding;
 using Game.Rendering;
@@ -48,6 +49,8 @@ namespace CS2M
             // Set instance reference.
             Instance = this;
             Log.Info($"Loading {Name} version {Assembly.GetExecutingAssembly().GetName().Version}");
+
+            ModTranslations.Load();
 
             // Register mod settings to game options UI.
             Log.Info("Loading Mod Settings");
@@ -121,6 +124,7 @@ namespace CS2M
             CS2M.BaseGame.Features.TerrainWaterFeature.Register(updateSystem);
             CS2M.BaseGame.Features.BuildingExtrasFeature.Register(updateSystem);
             CS2M.BaseGame.Features.ProgressionSessionFeature.Register(updateSystem);
+            CS2M.BaseGame.Features.DesyncFeature.Register(updateSystem);
             Log.Info("Loading complete");
         }
 
@@ -129,6 +133,8 @@ namespace CS2M
             new Harmony(HarmonyPatchID).UnpatchAll(HarmonyPatchID);
 
             ModSupport.Instance.DestroyConnections();
+
+            ModTranslations.Unload();
 
             if (Settings != null)
             {

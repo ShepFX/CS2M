@@ -1,0 +1,2 @@
+<!--CS2M.csproj merges the libraries itself (ILRepacker target). Without this file the ILRepack package merges them a second time in Release builds, which fails on duplicate types.-->
+<Project/>
