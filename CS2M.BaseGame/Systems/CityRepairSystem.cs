@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Colossal.Mathematics;
 using CS2M.API.Commands;
 using CS2M.BaseGame.Commands;
 using Game;
@@ -10,6 +11,7 @@ using Game.Common;
 using Game.Net;
 using Game.Prefabs;
 using Unity.Entities;
+using Unity.Mathematics;
 using AreaDataCmd = CS2M.BaseGame.Commands.AreaData;
 
 namespace CS2M.BaseGame.Systems
@@ -34,7 +36,8 @@ namespace CS2M.BaseGame.Systems
 
         private const float AnswerTimeout = 20f;
         private const float SecondLookAfter = 5f;
-        private const float ReattachAfter = 1f;
+        private const float ReattachInterval = 0.5f;
+        private const float ReattachTimeout = 10f;
 
         // host: how often a joiner may ask for a list, and how many lists it remembers
         private const float ListInterval = 3f;
@@ -53,7 +56,7 @@ namespace CS2M.BaseGame.Systems
 
         private PrefabSystem _prefabSystem;
         private CityItems _items;
-        private readonly Random _random = new Random();
+        private readonly System.Random _random = new System.Random();
 
         // joiner
         private int _token;
@@ -61,9 +64,17 @@ namespace CS2M.BaseGame.Systems
         private List<CityItem> _missing;
         private HashSet<Entity> _extra;
 
-        // stops and the like on removed segments, which look for the new segment once it's there
-        private readonly HashSet<Entity> _detached = new HashSet<Entity>();
-        private float _reattachAt;
+        // stops and the like on removed segments, until the new segment is there
+        private class Detached
+        {
+            public Entity Entity;
+            public Entity NetPrefab;
+            public float Distance;
+            public float Until;
+        }
+
+        private readonly List<Detached> _detached = new List<Detached>();
+        private float _nextReattach;
 
         // host
         private readonly Dictionary<int, List<Entity>> _lists = new Dictionary<int, List<Entity>>();
@@ -547,7 +558,6 @@ namespace CS2M.BaseGame.Systems
                 }
                 else
                 {
-                    Detach(node);
                     NetRefs.Remove(EntityManager, node);
                 }
             }
@@ -561,46 +571,73 @@ namespace CS2M.BaseGame.Systems
         }
 
         /// <summary>
-        ///     Remembers what other things are attached to this segment or junction. The game takes them off when it
-        ///     is removed, but they only look for another one when they are Updated.
+        ///     Remembers what other things are attached to this segment: the game takes them off when it is removed,
+        ///     and doesn't look for another one by itself.
         /// </summary>
-        private void Detach(Entity net)
+        private void Detach(Entity edge)
         {
-            if (!EntityManager.HasBuffer<Game.Objects.SubObject>(net))
+            if (!EntityManager.HasBuffer<Game.Objects.SubObject>(edge))
             {
                 return;
             }
 
-            DynamicBuffer<Game.Objects.SubObject> objects = EntityManager.GetBuffer<Game.Objects.SubObject>(net, true);
+            Entity prefab = EntityManager.GetComponentData<PrefabRef>(edge).m_Prefab;
+            Curve curve = EntityManager.GetComponentData<Curve>(edge);
+            float now = UnityEngine.Time.realtimeSinceStartup;
+            DynamicBuffer<Game.Objects.SubObject> objects = EntityManager.GetBuffer<Game.Objects.SubObject>(edge, true);
             for (int i = 0; i < objects.Length; i++)
             {
                 Entity entity = objects[i].m_SubObject;
-                bool owned = EntityManager.HasComponent<Owner>(entity) && EntityManager.GetComponentData<Owner>(entity).m_Owner == net;
-                if (!owned && EntityManager.HasComponent<Game.Objects.Attached>(entity) &&
-                    EntityManager.GetComponentData<Game.Objects.Attached>(entity).m_Parent == net)
+                bool owned = EntityManager.HasComponent<Owner>(entity) && EntityManager.GetComponentData<Owner>(entity).m_Owner == edge;
+                if (owned || !EntityManager.HasComponent<Game.Objects.Transform>(entity) ||
+                    !EntityManager.HasComponent<Game.Objects.Attached>(entity) ||
+                    EntityManager.GetComponentData<Game.Objects.Attached>(entity).m_Parent != edge)
                 {
-                    _detached.Add(entity);
-                    _reattachAt = UnityEngine.Time.realtimeSinceStartup + ReattachAfter;
+                    continue;
                 }
+
+                float distance = MathUtils.Distance(curve.m_Bezier,
+                    EntityManager.GetComponentData<Game.Objects.Transform>(entity).m_Position, out _);
+                _detached.Add(new Detached { Entity = entity, NetPrefab = prefab, Distance = distance, Until = now + ReattachTimeout });
+                _nextReattach = now + ReattachInterval;
             }
         }
 
         private void Reattach()
         {
-            if (_detached.Count == 0 || UnityEngine.Time.realtimeSinceStartup < _reattachAt)
+            float now = UnityEngine.Time.realtimeSinceStartup;
+            if (_detached.Count == 0 || now < _nextReattach)
             {
                 return;
             }
 
-            foreach (Entity entity in _detached)
+            _nextReattach = now + ReattachInterval;
+            _detached.RemoveAll(detached => Reattach(detached) || now > detached.Until);
+        }
+
+        /// <summary>
+        ///     True when there is nothing left to do for it.
+        /// </summary>
+        private bool Reattach(Detached detached)
+        {
+            Entity entity = detached.Entity;
+            if (!EntityManager.Exists(entity) || EntityManager.HasComponent<Deleted>(entity) ||
+                !EntityManager.HasComponent<Game.Objects.Attached>(entity) ||
+                EntityManager.GetComponentData<Game.Objects.Attached>(entity).m_Parent != Entity.Null)
             {
-                if (EntityManager.Exists(entity) && !EntityManager.HasComponent<Deleted>(entity))
-                {
-                    NetRefs.MarkUpdated(EntityManager, entity);
-                }
+                return true;
             }
 
-            _detached.Clear();
+            float3 position = EntityManager.GetComponentData<Game.Objects.Transform>(entity).m_Position;
+            Entity edge = NetRefs.SegmentBeside(EntityManager, position, detached.NetPrefab, detached.Distance + 1f, out float at);
+            if (edge == Entity.Null)
+            {
+                return false;
+            }
+
+            EntityManager.SetComponentData(entity, new Game.Objects.Attached(edge, Entity.Null, at));
+            NetRefs.MarkUpdated(EntityManager, entity);
+            return true;
         }
 
         /// <summary>

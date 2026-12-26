@@ -254,12 +254,54 @@ namespace CS2M.BaseGame
         }
 
         /// <summary>
+        ///     The segment nearest to something beside it, of a network that can connect to the given type. Buildings'
+        ///     own segments don't count.
+        /// </summary>
+        public static Entity SegmentBeside(EntityManager em, float3 position, Entity netPrefab, float distance, out float curvePosition)
+        {
+            curvePosition = 0f;
+            Entity nearest = Entity.Null;
+            Game.Net.SearchSystem nets = em.World?.GetExistingSystemManaged<Game.Net.SearchSystem>();
+            if (nets == null)
+            {
+                return nearest;
+            }
+
+            NativeQuadTree<Entity, QuadTreeBoundsXZ> tree = nets.GetNetSearchTree(true, out JobHandle deps);
+            deps.Complete();
+            NativeList<Entity> found = Near(tree, position);
+            for (int i = 0; i < found.Length; i++)
+            {
+                if (!em.HasComponent<Edge>(found[i]) || !em.HasComponent<Curve>(found[i]) || !Live(em, found[i]) ||
+                    em.HasComponent<Owner>(found[i]) || !em.HasComponent<PrefabRef>(found[i]) ||
+                    !CanConnect(em, em.GetComponentData<PrefabRef>(found[i]).m_Prefab, netPrefab))
+                {
+                    continue;
+                }
+
+                float away = MathUtils.Distance(em.GetComponentData<Curve>(found[i]).m_Bezier, position, out float at);
+                if (away <= distance)
+                {
+                    distance = away;
+                    nearest = found[i];
+                    curvePosition = at;
+                }
+            }
+
+            found.Dispose();
+            return nearest;
+        }
+
+        /// <summary>
         ///     Marks something for removal because of another player or a repair, never because of this player:
-        ///     NetDiffCaptureSystem would otherwise send a removed segment or junction as their work.
+        ///     NetDiffCaptureSystem would otherwise send a removed segment or junction as their work, and
+        ///     BuildingSettingsSyncSystem a building whose info panel is open. Each clears its own set, because they
+        ///     run at different times in the frame.
         /// </summary>
         public static void Remove(EntityManager em, Entity entity)
         {
             Systems.NetDiffCaptureSystem.Received.Add(entity);
+            Systems.BuildingSettingsSyncSystem.Received.Add(entity);
             em.AddComponent<Deleted>(entity);
         }
 
