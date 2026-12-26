@@ -216,7 +216,8 @@ namespace CS2M.BaseGame.Systems
                 Entity end = junctions.TryGetValue(ends.m_End, out Entity ownEnd) ? ownEnd : ends.m_End;
                 curve.a = EntityManager.GetComponentData<Node>(start).m_Position;
                 curve.d = EntityManager.GetComponentData<Node>(end).m_Position;
-                Entity definition = EntityManager.CreateEntity(_archetype);
+                using NativeArray<Entity> created = EntityManager.CreateEntity(_archetype, 1, Allocator.Temp);
+                Entity definition = created[0];
                 EntityManager.SetComponentData(definition, new CreationDefinition
                 {
                     m_Prefab = EntityManager.GetComponentData<PrefabRef>(edge).m_Prefab,
