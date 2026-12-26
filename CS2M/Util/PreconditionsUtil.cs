@@ -34,11 +34,11 @@ namespace CS2M.Util
                 result.Errors |= Errors.MOD_VERSION_MISMATCH;
             }
 
-            // Check both clients have the same DLCs enabled
+            // The joiner needs every DLC the host has. Extra ones are fine: DlcGuard refuses what they place from those
             List<int> localDlcs = DlcCompat.RequiredDLCsForSync;
-            if (!CompatRules.SameDlcs(localDlcs, remote.DlcIds))
+            if (CompatRules.ExtraDlcs(localDlcs, remote.DlcIds).Count > 0)
             {
-                Log.Debug("[Preconditions Check] DLCs don't match.");
+                Log.Debug("[Preconditions Check] The joiner is missing DLCs.");
                 Log.Debug($"[Preconditions Check] Remote DLCs: {string.Join(", ", remote.DlcIds)}");
                 Log.Debug($"[Preconditions Check] Local DLCs: {string.Join(", ", localDlcs)}");
                 result.Errors |= Errors.DLCS_MISMATCH;

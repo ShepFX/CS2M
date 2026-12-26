@@ -16,7 +16,7 @@ namespace CS2M.BaseGame
     ///         costs a dictionary lookup instead of a walk over every prefab.
     ///     </para>
     /// </summary>
-    internal static class PrefabLookup
+    public static class PrefabLookup
     {
         private const float MinRebuildInterval = 1f;
         private const float StaleRebuildInterval = 30f;
@@ -93,6 +93,13 @@ namespace CS2M.BaseGame
                 Missing.Add(name);
                 return Entity.Null;
             }
+        }
+
+        public static bool TryFindPrefab(EntityManager entityManager, PrefabSystem prefabSystem, string name, out PrefabBase prefab)
+        {
+            prefab = null;
+            Entity entity = Find(entityManager, prefabSystem, name);
+            return entity != Entity.Null && prefabSystem.TryGetPrefab(entity, out prefab);
         }
 
         private static bool RebuildDue(EntityManager entityManager, bool knownMiss)
