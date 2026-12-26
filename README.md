@@ -68,12 +68,16 @@ One player hosts and the others join. The host's game is the authority for the c
   host's speed, whether or not their own game is set to pause after loading.
 - **In-game HUD.** Shows the players in the session with their cursor colours and what they are doing, the chat,
   and for the host a kick/ban action per player and a button to lift all bans. Other players' cursors are drawn in the world with their name.
+- **Map pings.** The ping key (**H** by default) marks the spot under the mouse for everyone, with a ring and a pin in
+  the player's colour and their name, for ten seconds. When it's out of view, a hint at the edge of the screen points
+  to it, and clicking the hint moves the camera there. Each player has one ping at a time, at most one every 1.5 seconds.
 
 ## Settings
 
 In the game's options, under CS2M:
 
 - **Logging Level**: how much CS2M writes to its log.
+- **Ping the map**: the key for map pings.
 - **API Server** / **API Server Port** (advanced): the lobby server's UDP address. The default lobby is
   `relay.shep.rip` port `4242`. Saved settings that still point at the old `api.citiesskylinesmultiplayer.com` are
   moved to the default.

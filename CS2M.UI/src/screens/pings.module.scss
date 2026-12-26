@@ -1,0 +1,67 @@
+.pins, .hints {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+// under the game's own panels and menus, like the cursor labels
+.pins {
+    z-index: -1;
+}
+
+// the tip of the drop is on the spot
+.pin {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-bottom: 6rem;
+}
+
+.hint {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: auto;
+}
+
+.hint .name {
+    margin-top: 8rem;
+}
+
+.pin .name {
+    margin-bottom: 8rem;
+}
+
+.drop {
+    width: 28rem;
+    height: 28rem;
+    border-radius: 50% 50% 50% 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.eye {
+    width: 10rem;
+    height: 10rem;
+    border-radius: 50%;
+    background-color: rgba(18, 22, 28, 0.85);
+}
+
+.name {
+    padding: 3rem 9rem;
+    border-radius: 6rem;
+    border-width: 2rem;
+    border-style: solid;
+    background-color: rgba(18, 22, 28, 0.78);
+    font-size: 15rem;
+    font-weight: bold;
+    white-space: nowrap;
+}

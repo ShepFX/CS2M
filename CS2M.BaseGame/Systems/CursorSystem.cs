@@ -50,6 +50,12 @@ namespace CS2M.BaseGame.Systems
         /// </summary>
         public static int Version { get; private set; }
 
+        /// <summary>
+        ///     Whether the local mouse is on the map, and where (used by map pings).
+        /// </summary>
+        public static bool LocalOnMap { get; private set; }
+        public static float3 LocalPosition { get; private set; }
+
         private const int MaxNameLength = 32;
         private const int MaxRemoteCursors = 64;
 
@@ -93,6 +99,7 @@ namespace CS2M.BaseGame.Systems
         {
             if (Command.CurrentRole == MultiplayerRole.None)
             {
+                LocalOnMap = false;
                 if (Remote.Count > 0)
                 {
                     Remote.Clear();
@@ -110,6 +117,8 @@ namespace CS2M.BaseGame.Systems
             bool onMap = results.Length != 0 && math.lengthsq(results[0].m_Hit.m_HitPosition) > 0f &&
                          InputManager.instance.controlOverWorld;
             float3 hit = onMap ? results[0].m_Hit.m_HitPosition : _lastSentPosition;
+            LocalOnMap = onMap;
+            LocalPosition = hit;
             Send(hit, onMap);
 
             if (_cameraUpdateSystem.TryGetViewer(out Viewer viewer))

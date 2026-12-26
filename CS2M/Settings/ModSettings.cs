@@ -1,5 +1,6 @@
 using Colossal.IO.AssetDatabase;
 using Colossal.Logging;
+using Game.Input;
 using Game.Modding;
 using Game.Settings;
 using Game.UI.Widgets;
@@ -10,12 +11,14 @@ namespace CS2M.Settings
 
     [FileLocation(Mod.Name)]
     [SettingsUITabOrder(Section)]
-    [SettingsUIGroupOrder(GeneralSettings, AdvancedSettings)]
-    [SettingsUIShowGroupName(GeneralSettings, AdvancedSettings)]
+    [SettingsUIGroupOrder(GeneralSettings, KeyBindings, AdvancedSettings)]
+    [SettingsUIShowGroupName(GeneralSettings, KeyBindings, AdvancedSettings)]
+    [SettingsUIKeyboardAction(PingAction)]
     public class ModSettings : ModSetting
     {
         private const string Section = "CS2M";
         private const string GeneralSettings = "GeneralSettings";
+        private const string KeyBindings = "KeyBindings";
         private const string AdvancedSettings = "AdvancedSettings";
 
         // The original CSM API server, which never existed for CS2; saved settings may still hold it
@@ -28,6 +31,15 @@ namespace CS2M.Settings
         [SettingsUIDropdown(typeof(ModSettings), nameof(GetLoggingLevels))]
         [SettingsUISetter(typeof(ModSettings), nameof(OnSetLoggingLevel))]
         public int LoggingLevel { get; set; }
+
+        /// <summary>
+        ///     Name of the input action behind <see cref="PingKey" />.
+        /// </summary>
+        public const string PingAction = "Ping";
+
+        [SettingsUISection(Section, KeyBindings)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.H, PingAction)]
+        public ProxyBinding PingKey { get; set; }
 
         [SettingsUISection(Section, AdvancedSettings)]
         [SettingsUITextInput]

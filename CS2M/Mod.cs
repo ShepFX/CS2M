@@ -56,6 +56,8 @@ namespace CS2M
             Log.Info("Loading Mod Settings");
             Settings = new ModSettings(this);
             Settings.RegisterInOptionsUI();
+            Settings.RegisterKeyBindings();
+            PingSystem.Key = Settings.GetAction(ModSettings.PingAction);
 
             // Load saved settings.
             AssetDatabase.global.LoadSettings(Name, Settings, new ModSettings(this));
@@ -118,6 +120,9 @@ namespace CS2M
             updateSystem.UpdateAfter<CursorSystem, ToolRaycastSystem>(SystemUpdatePhase.Raycast);
             updateSystem.UpdateBefore<CursorOverlaySystem, OverlayRenderSystem>(SystemUpdatePhase.Rendering);
             updateSystem.UpdateAt<CursorUISystem>(SystemUpdatePhase.UIUpdate);
+            // Map pings: the key, name labels and edge hints, and the rings on the ground
+            updateSystem.UpdateAt<PingSystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateBefore<PingOverlaySystem, OverlayRenderSystem>(SystemUpdatePhase.Rendering);
             // Each feature registers its own systems
             CS2M.BaseGame.Features.RoadUpgradesFeature.Register(updateSystem);
             CS2M.BaseGame.Features.AreasPoliciesFeature.Register(updateSystem);

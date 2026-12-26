@@ -4,6 +4,7 @@ import {JoinGameMenu} from "./screens/join-game-menu";
 import {HostGameMenu} from "./screens/host-game-menu";
 import {ChatPanel} from "./screens/chat";
 import {CursorLabels} from "./screens/cursors";
+import {Pings} from "./screens/pings";
 import {ReconnectStatus} from "./screens/reconnect";
 import {MultiplayerHud} from "./screens/hud";
 import {DisconnectNotice} from "./screens/moderation";
@@ -16,6 +17,7 @@ const register: ModRegistrar = (moduleRegistry) => {
     moduleRegistry.extend('game-ui/common/animations/transition-group-coordinator.tsx', 'TransitionGroupCoordinator', MenuUIExtensions);
 
     moduleRegistry.append('Game', CursorLabels);
+    moduleRegistry.append('Game', Pings);
     moduleRegistry.append('Game', ReconnectStatus);
     // The HUD shows the chat, so the old chat button (ChatIcon) is no longer added
     moduleRegistry.append('Game', MultiplayerHud);

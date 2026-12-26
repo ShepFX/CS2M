@@ -160,10 +160,10 @@ namespace CS2M.BaseGame.Systems
             return true;
         }
 
-        private static string Pct(float value) =>
+        internal static string Pct(float value) =>
             (math.clamp(value, -1f, 2f) * 100f).ToString("0.##", CultureInfo.InvariantCulture);
 
-        private static string Escape(string text)
+        internal static string Escape(string text)
         {
             var sb = new StringBuilder();
             foreach (char c in text ?? "")
