@@ -63,6 +63,10 @@ One player hosts and the others join. The host's game is the authority for the c
   burn down or are cleared away, street and district names, money, taxes, budgets, map tiles and progression (XP,
   milestones, development tree, loans). Joiners copy the host's values, and see the host's population, happiness,
   demand bars and warning icons.
+- **Fires and disasters.** The host decides what catches fire, how it burns and spreads, what storms, tornadoes and
+  tsunamis do, and what collapses. Joiners see the same fires, damage and ruins, and the same disasters in the same
+  place. Any player can rebuild a destroyed building. Vehicles, fire engines included, drive on their own in every
+  game; only the host's put a fire out.
 - **Reconnecting.** When a joiner loses the connection (a timeout, not a kick or the host stopping), the mod joins
   again by itself: up to five attempts over about two minutes, with a **Cancel** button. The host's city is
   downloaded again, so changes made while disconnected are lost. Loading another city or going to the main menu

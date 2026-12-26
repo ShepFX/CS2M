@@ -37,6 +37,8 @@ namespace CS2M.BaseGame
             typeof(ProgressionCommand),
             typeof(DevTreeCommand),
             typeof(MapTilesCommand),
+            typeof(HazardsCommand),
+            typeof(DisastersCommand),
             typeof(FingerprintCommand)
         };
 

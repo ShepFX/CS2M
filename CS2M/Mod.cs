@@ -128,6 +128,7 @@ namespace CS2M
             CS2M.BaseGame.Features.TerrainWaterFeature.Register(updateSystem);
             CS2M.BaseGame.Features.BuildingExtrasFeature.Register(updateSystem);
             CS2M.BaseGame.Features.ProgressionSessionFeature.Register(updateSystem);
+            CS2M.BaseGame.Features.HazardsFeature.Register(updateSystem);
             CS2M.BaseGame.Features.DesyncFeature.Register(updateSystem);
             Log.Info("Loading complete");
         }

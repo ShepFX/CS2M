@@ -43,6 +43,7 @@ namespace CS2M.BaseGame
         public const int MaxColorSets = 16;
         public const int MaxListEntries = 1024;
         public const int MaxZoneCells = 4096;
+        public const int MaxDisasters = 64;
 
         // ---------- rate-limited warnings ----------
 
