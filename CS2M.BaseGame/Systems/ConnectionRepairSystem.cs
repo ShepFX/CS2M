@@ -130,7 +130,7 @@ namespace CS2M.BaseGame.Systems
                         float3 position = ObjectUtils.LocalToWorld(transform, point.Position);
                         Entity own = NetRefs.OwnJunction(EntityManager, building, position, point.Net, SameSpot);
                         List<Entity> nodes = NetRefs.JunctionsAt(EntityManager, position, point.Net, SameSpot, float.MaxValue);
-                        nodes.RemoveAll(node => node == own || EntityManager.HasComponent<Owner>(node));
+                        nodes.RemoveAll(node => node == own || rejoin.ContainsKey(node) || EntityManager.HasComponent<Owner>(node));
                         if (nodes.Count == 0)
                         {
                             continue;
@@ -243,12 +243,46 @@ namespace CS2M.BaseGame.Systems
                 // capacity, voltage and direction come from the junction's prefab
                 EntityManager.SetComponentData(node, new PrefabRef(point.Net));
                 EntityManager.AddComponent<Standalone>(node);
+                Set<Game.Net.Marker>(node, EntityManager.HasComponent<MarkerNetData>(point.Net));
+                Set<Game.Net.LocalConnect>(node, ConnectsLocally(node, point.Net));
             }
 
             EntityManager.AddComponentData(node, new Owner(building));
             EntityManager.GetBuffer<BuildingNet>(building).Add(new BuildingNet(node));
             NetRefs.MarkUpdated(EntityManager, node);
             Relink(building);
+        }
+
+        private void Set<T>(Entity entity, bool wanted) where T : unmanaged, IComponentData
+        {
+            if (wanted)
+            {
+                EntityManager.AddComponent<T>(entity);
+            }
+            else
+            {
+                EntityManager.RemoveComponent<T>(entity);
+            }
+        }
+
+        // the same rule as in the game's GenerateNodesSystem
+        private bool ConnectsLocally(Entity node, Entity net)
+        {
+            if (!EntityManager.HasComponent<LocalConnectData>(net))
+            {
+                return false;
+            }
+
+            LocalConnectFlags flags = EntityManager.GetComponentData<LocalConnectData>(net).m_Flags;
+            if ((flags & (LocalConnectFlags.ExplicitNodes | LocalConnectFlags.KeepOpen)) != LocalConnectFlags.ExplicitNodes ||
+                EntityManager.HasComponent<Game.Net.LocalConnect>(node))
+            {
+                return true;
+            }
+
+            var touching = new HashSet<Entity>();
+            StillUsed(node, new HashSet<Entity>(), touching);
+            return touching.Count > 0;
         }
 
         /// <summary>
