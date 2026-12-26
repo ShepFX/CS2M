@@ -156,6 +156,62 @@ namespace CS2M.BaseGame
 
         public static bool Validate(AbandonCommand c) => c.Building != null && c.Building.Kind == 3 && Inbound.Ref(c.Building);
 
+        public static bool Validate(HazardsCommand c)
+        {
+            c.Things = Inbound.Filter(c.Things, Inbound.MaxRefsPerCommand, t =>
+            {
+                if (t.Target == null || t.Target.Kind != 3 || !Inbound.Ref(t.Target) || !Inbound.PrefabName(t.EventPrefab) ||
+                    (t.Damage != null && !Inbound.Vector(t.Damage, 3)))
+                {
+                    return false;
+                }
+
+                t.Fire = Inbound.Clamp(t.Fire, -1f, 100f, -1f);
+                t.Cleared = Inbound.Clamp(t.Cleared, -1f, 1f);
+                for (int i = 0; i < (t.Damage?.Length ?? 0); i++)
+                {
+                    t.Damage[i] = Inbound.Clamp(t.Damage[i], 0f, 1f);
+                }
+
+                return true;
+            }, "Fires and ruins");
+            return c.Things != null;
+        }
+
+        // a disaster lasts minutes; a year of frames is far more than any needs
+        private static int Frames(int frames) => Math.Max(-100000000, Math.Min(100000000, frames));
+
+        public static bool Validate(DisastersCommand c)
+        {
+            c.DaysWithoutRain = Inbound.Clamp(c.DaysWithoutRain, 0f, 10000f);
+            c.Weather = Inbound.Filter(c.Weather, Inbound.MaxDisasters, w =>
+            {
+                w.Start = Frames(w.Start);
+                w.End = Frames(w.End);
+                w.Radius = Inbound.Clamp(w.Radius, 1f, Inbound.MapExtent, 1f);
+                w.HotspotRadius = Inbound.Clamp(w.HotspotRadius, 1f, Inbound.MapExtent, 1f);
+                w.Intensity = Inbound.Clamp(w.Intensity, 0f, 1f);
+                // the wind can carry a storm off the map, so the positions only have to be sane
+                return !string.IsNullOrEmpty(w.Prefab) && Inbound.PrefabName(w.Prefab) && Inbound.Vector(w.Position, 3) &&
+                       Inbound.Vector(w.Hotspot, 3) && Inbound.Vector(w.Velocity, 3);
+            }, "Storms");
+            c.Waves = Inbound.Filter(c.Waves, Inbound.MaxDisasters, w =>
+            {
+                w.Start = Frames(w.Start);
+                w.End = Frames(w.End);
+                w.MaxIntensity = Inbound.Clamp(w.MaxIntensity, 0f, 10f);
+                w.DangerHeight = Inbound.Clamp(w.DangerHeight, -Inbound.HeightExtent, Inbound.HeightExtent);
+                return !string.IsNullOrEmpty(w.Prefab) && Inbound.PrefabName(w.Prefab) && Inbound.Vector(w.Direction, 2);
+            }, "Waves");
+            return c.Weather != null && c.Waves != null;
+        }
+
+        public static bool Validate(RebuildCommand c)
+        {
+            c.Buildings = Inbound.Filter(c.Buildings, Inbound.MaxRefsPerCommand, r => r.Kind == 3 && Inbound.Ref(r), "Rebuilt buildings");
+            return c.Buildings != null;
+        }
+
         public static bool Validate(BuildingPolicyCommand c)
         {
             c.Adjustment = Inbound.Clamp(c.Adjustment, -Inbound.MaxValue, Inbound.MaxValue);

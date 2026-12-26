@@ -72,6 +72,10 @@ One player hosts and the others join. The host's game is the authority for the c
   sets what players get who join for the first time, and is remembered. What a player may do is kept by name until the
   host closes the game. The joiner's game stops a forbidden change with a short message before it happens, and the host
   refuses it as well.
+- **Fires and disasters.** The host decides what catches fire, how it burns and spreads, what storms, tornadoes and
+  tsunamis do, and what collapses. Joiners see the same fires, damage and ruins, and the same disasters in the same
+  place. Any player can rebuild a destroyed building. Vehicles, fire engines included, drive on their own in every
+  game; only the host's put a fire out.
 - **Reconnecting.** When a joiner loses the connection (a timeout, not a kick or the host stopping), the mod joins
   again by itself: up to five attempts over about two minutes, with a **Cancel** button. The host's city is
   downloaded again, so changes made while disconnected are lost. Loading another city or going to the main menu

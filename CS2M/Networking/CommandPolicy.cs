@@ -35,6 +35,7 @@ namespace CS2M.Networking
             typeof(RoadUpgradeCommand),
             typeof(BulldozeCommand),
             typeof(PlaceCommand),
+            typeof(RebuildCommand),
             typeof(ZoneCellsCommand),
             typeof(AreaChangeCommand),
             typeof(TerrainBrushCommand),
