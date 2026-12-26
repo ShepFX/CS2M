@@ -47,6 +47,12 @@ namespace CS2M.BaseGame.Systems
     {
         private const int ZoneResyncFrames = 90;
 
+        /// <summary>
+        ///     Segments and junctions tagged Deleted for another player or a repair since the last run. They keep
+        ///     the tag until this frame's cleanup, so they must not be sent along with what this player did.
+        /// </summary>
+        public static readonly HashSet<Entity> Received = new HashSet<Entity>();
+
         private PrefabSystem _prefabSystem;
         private ZoneSystem _zoneSystem;
         private EntityQuery _createdEdges;
@@ -88,6 +94,7 @@ namespace CS2M.BaseGame.Systems
                 _watchEdges.Clear();
                 _resyncedBlocks.Clear();
                 _watchFrames = 0;
+                Received.Clear();
                 return;
             }
 
@@ -95,6 +102,8 @@ namespace CS2M.BaseGame.Systems
             {
                 SendDiff();
             }
+
+            Received.Clear();
 
             if (_watchFrames > 0)
             {
@@ -117,7 +126,10 @@ namespace CS2M.BaseGame.Systems
             {
                 foreach (Entity entity in entities)
                 {
-                    deletedEdges.Add(NetRefs.Describe(EntityManager, entity));
+                    if (!Received.Contains(entity))
+                    {
+                        deletedEdges.Add(NetRefs.Describe(EntityManager, entity));
+                    }
                 }
             }
 
@@ -125,7 +137,10 @@ namespace CS2M.BaseGame.Systems
             {
                 foreach (Entity entity in entities)
                 {
-                    deletedNodes.Add(NetRefs.Describe(EntityManager, entity));
+                    if (!Received.Contains(entity))
+                    {
+                        deletedNodes.Add(NetRefs.Describe(EntityManager, entity));
+                    }
                 }
             }
 
@@ -339,7 +354,7 @@ namespace CS2M.BaseGame.Systems
 
                     foreach (Entity entity in removed)
                     {
-                        EntityManager.AddComponent<Deleted>(entity);
+                        NetRefs.Remove(EntityManager, entity);
                     }
 
                     var buffer = new EntityCommandBuffer(Allocator.Temp);

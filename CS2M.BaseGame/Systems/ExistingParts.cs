@@ -62,7 +62,7 @@ namespace CS2M.BaseGame.Systems
                 Entity original = target.Value;
                 if (((CreationFlags)data.CreationFlags & CreationFlags.Delete) != 0)
                 {
-                    em.AddComponent<Deleted>(original);
+                    NetRefs.Remove(em, original);
                     deleted.Add(original);
                 }
                 else
@@ -221,7 +221,7 @@ namespace CS2M.BaseGame.Systems
 
                 if (unused && em.HasComponent<Owner>(node))
                 {
-                    em.AddComponent<Deleted>(node);
+                    NetRefs.Remove(em, node);
                 }
                 else
                 {

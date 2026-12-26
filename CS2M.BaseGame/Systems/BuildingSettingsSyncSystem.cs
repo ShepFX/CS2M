@@ -55,10 +55,16 @@ namespace CS2M.BaseGame.Systems
             });
         }
 
+        /// <summary>
+        ///     Tagged Deleted for another player or a repair since the last run, so not by this player's info panel.
+        /// </summary>
+        public static readonly HashSet<Entity> Received = new HashSet<Entity>();
+
         protected override void OnUpdate()
         {
             if (Command.CurrentRole == MultiplayerRole.None)
             {
+                Received.Clear();
                 return;
             }
 
@@ -69,6 +75,7 @@ namespace CS2M.BaseGame.Systems
                 SendPanelDeletes();
             }
 
+            Received.Clear();
             ApplyReceived();
         }
 
@@ -153,7 +160,7 @@ namespace CS2M.BaseGame.Systems
                 {
                     bool upgradeOfSelected = EntityManager.HasComponent<Owner>(entity) &&
                                              EntityManager.GetComponentData<Owner>(entity).m_Owner == selected;
-                    if (entity != selected && !upgradeOfSelected)
+                    if ((entity != selected && !upgradeOfSelected) || Received.Contains(entity) || (upgradeOfSelected && Received.Contains(selected)))
                     {
                         continue;
                     }

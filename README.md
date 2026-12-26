@@ -54,8 +54,8 @@ One player hosts and the others join. The host's game is the authority for the c
   roads and other networks, buildings, drawn areas and transport lines). A joiner whose city keeps differing for
   about a minute first repairs only what differs: it gets the missing things from the host and removes what the host
   doesn't have. If that isn't possible or doesn't help, the player sees what differs in the HUD, with a Resync button,
-  and is marked "out of sync" in the host's player list. Transport lines, buildings with upgrades, destroyed or
-  abandoned buildings, districts with policies, and more than 300 differences at once always need the full resync. Zoning, terrain, water, trees, props and building upgrades are not compared.
+  and is marked "out of sync" in the host's player list. Transport lines, buildings with upgrades or attached to
+  another one, destroyed or abandoned buildings, districts with policies, and more than 300 differences at once always need the full resync. Zoning, terrain, water, trees, props and building upgrades are not compared.
 - **Player actions.** Roads, zoning, buildings, bulldozing, areas, terraforming, water sources, transit lines,
   upgrades, policies, names and their settings are captured on the player's side as they are applied, sent as
   commands, and rebuilt by the other games. A joiner's command goes to the host, which checks who sent it

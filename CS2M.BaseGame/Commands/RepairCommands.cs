@@ -28,6 +28,7 @@ namespace CS2M.BaseGame.Commands
         public float[] X { get; set; }
         public float[] Z { get; set; }
         public float[] Size { get; set; }
+        public float[] Height { get; set; }
     }
 
     /// <summary>
