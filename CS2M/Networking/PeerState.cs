@@ -20,9 +20,10 @@ namespace CS2M.Networking
         /// </summary>
         public const int MaxStrikes = 20;
 
-        public PeerState(string address)
+        public PeerState(string address, SecureLink link)
         {
             Address = address;
+            Link = link;
             Connected.Start();
         }
 
@@ -30,6 +31,21 @@ namespace CS2M.Networking
         ///     The remote address, only for the per-address limits and bans. Never logged or shown.
         /// </summary>
         public string Address { get; }
+
+        /// <summary>
+        ///     Encrypts everything sent and received on this connection.
+        /// </summary>
+        public SecureLink Link { get; }
+
+        /// <summary>
+        ///     Which install this is (<see cref="PlayerIdentity" />), once the join check passed. Never shown or logged.
+        /// </summary>
+        public string Identity { get; set; }
+
+        /// <summary>
+        ///     Waiting for the host to let them in; null before and after that.
+        /// </summary>
+        public JoinRequest Request { get; set; }
 
         /// <summary>
         ///     Time since the connection was accepted (registration deadline).

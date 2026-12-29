@@ -190,5 +190,20 @@
   "CS2M.UI.Reconnect.Status": "Utracono połączenie. Ponowne łączenie ({N})… Zmiany wprowadzone teraz zostaną utracone.",
   "CS2M.UI.Reconnect.Cancel": "Anuluj",
   "CS2M.UI.Reconnect.Failed": "Utracono połączenie z hostem i nie udało się połączyć ponownie. To miasto jest teraz twoją własną kopią.",
-  "CS2M.UI.Moderation.OK": "OK"
+  "CS2M.UI.Moderation.OK": "OK",
+  "Options.OPTION[CS2M.CS2M.Mod.ModSettings.ApproveJoiners]": "Pytaj, zanim gracz dołączy",
+  "Options.OPTION_DESCRIPTION[CS2M.CS2M.Mod.ModSettings.ApproveJoiners]": "Gdy hostujesz, nowi gracze dostają twoje miasto dopiero po twojej zgodzie. Wpuszczeni gracze mogą wracać bez pytania, dopóki nie zamkniesz gry.",
+  "CS2M.UI.JoinStatus[CONNECTION_ESTABLISHED]": "Wysyłanie prośby o dołączenie...",
+  "CS2M.UI.JoinStatus[WAITING_TO_JOIN]": "Oczekiwanie na zgodę hosta...",
+  "CS2M.UI.JoinError.HostPassword": "Ten host nie używa wpisanego hasła. Jeśli sesja nie ma hasła, wyczyść pole i spróbuj ponownie.",
+  "CS2M.UI.JoinRequest.Title": "{NAME} chce dołączyć",
+  "CS2M.UI.JoinRequest.Code": "Kod {CODE}",
+  "CS2M.UI.JoinRequest.CodeHint": "Gracz widzi ten sam kod. Zapytaj o niego, jeśli chcesz mieć pewność, kto to jest.",
+  "CS2M.UI.JoinRequest.YourCode": "Twój kod to {CODE}. Host widzi ten sam.",
+  "CS2M.UI.JoinRequest.Allow": "Wpuść",
+  "CS2M.UI.JoinRequest.Refuse": "Odmów",
+  "CS2M.UI.JoinRequest.Chat": "{0} chce dołączyć",
+  "CS2M.UI.JoinRequest.Ask": "Pytaj, zanim gracz dołączy:",
+  "CS2M.UI.JoinRequest.On": "Wł.",
+  "CS2M.UI.JoinRequest.Off": "Wył."
 }

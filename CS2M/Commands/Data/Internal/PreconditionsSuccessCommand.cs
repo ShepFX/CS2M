@@ -6,5 +6,8 @@ namespace CS2M.Commands.Data.Internal
     {
         /// <summary>What the host's game can build (<see cref="CS2M.BaseGame.HostContent" />).</summary>
         public int[] Content { get; set; }
+
+        /// <summary>Shows that the host knows the session's password (PasswordProof). Null without a password.</summary>
+        public byte[] PasswordProof { get; set; }
     }
 }

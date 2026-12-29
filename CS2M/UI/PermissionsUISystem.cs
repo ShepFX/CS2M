@@ -84,7 +84,7 @@ namespace CS2M.UI
             json.Append("{\"").Append(NewJoiners).Append("\":").Append((int)network.Permissions.Default);
             foreach (RemotePlayer player in network.PlayerListConnected.OfType<RemotePlayer>())
             {
-                json.Append(",\"").Append(player.PlayerId).Append("\":").Append((int)network.Permissions.Get(player.Username));
+                json.Append(",\"").Append(player.PlayerId).Append("\":").Append((int)network.Permissions.Get(player.Identity));
             }
 
             return json.Append('}').ToString();

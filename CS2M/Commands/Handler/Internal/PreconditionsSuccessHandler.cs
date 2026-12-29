@@ -15,8 +15,12 @@ namespace CS2M.Commands.Handler.Internal
 
         protected override void Handle(PreconditionsSuccessCommand command)
         {
-            HostContent.Set(command.Content);
-            NetworkInterface.Instance.LocalPlayer.WaitingToJoin();
+            LocalPlayer player = NetworkInterface.Instance.LocalPlayer;
+            if (player.CheckHostPassword(command.PasswordProof))
+            {
+                HostContent.Set(command.Content);
+                player.WaitingToJoin();
+            }
         }
     }
 }

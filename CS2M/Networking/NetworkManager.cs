@@ -32,8 +32,15 @@ namespace CS2M.Networking
         private const double NatTimeoutSeconds = 5;
         private const double ConnectTimeoutSeconds = 5;
 
+        // Client: how long setting up the encryption may take once connected. Longer than the host waits
+        // (RegisterTimeoutSeconds, 5 in versions without encryption), so its reason arrives first.
+        private const double LinkTimeoutSeconds = 15;
+
         // Host: a connection that hasn't passed the PreconditionsCheck by then is closed
-        private const double RegisterTimeoutSeconds = 5;
+        private const double RegisterTimeoutSeconds = 10;
+
+        // Host: how long a player waits to be let in
+        private const double ApprovalTimeoutSeconds = 3 * 60;
 
         // Host: hard limits on connections, whatever HostMaxPlayers says
         private const int MaxPeers = 64;
@@ -47,9 +54,15 @@ namespace CS2M.Networking
         private const int MaxUnconnectedBytes = 8 * 1024;
 
         // Refusals that pass by themselves: a joiner that lost its connection tries again after these
-        private const string SessionFull = "The session is full";
-        private const string HostBusy = "The host is busy, try again in a moment";
+        public const string SessionFull = "The session is full";
+        public const string HostBusy = "The host is busy, try again in a moment";
+        public const string JoinedTooOften = "You joined several times in a short while. Try again in a minute.";
         private const string JoinTimedOut = "Joining took too long";
+        private const string MessageChanged = "A message was changed on its way to the host";
+
+        // Refusals that don't
+        public const string Banned = "You are banned from this session";
+        public const string Refused = "The host didn't let you in";
 
         /// <summary>
         ///     Failed join attempts per address, kept between sessions so restarting the server doesn't reset them.
@@ -69,6 +82,15 @@ namespace CS2M.Networking
         private readonly Stopwatch _natWait = new Stopwatch();
         private readonly Stopwatch _connectWait = new Stopwatch();
         private Task<ResolvedEndpoints> _resolveTask;
+
+        // Client: encrypts the connection to the host. The key made from the typed password is slow to make, so that
+        // happens in the background, and the join check is sent once it's there.
+        private SecureLink _link;
+        private Task<byte[]> _passwordTask;
+        private bool _linkBroken;
+
+        // Host: the salt and key for this session's password (null without one)
+        private readonly byte[] _salt = SecureLink.NewSalt();
 
         // Host: every accepted connection (PeerState in Tag), joining or registered
         private readonly HashSet<NetPeer> _peers = new HashSet<NetPeer>();
@@ -276,6 +298,16 @@ namespace CS2M.Networking
             return _connectionConfig?.Password;
         }
 
+        /// <summary>
+        ///     The key for the password proofs, or null without a password.
+        /// </summary>
+        public byte[] PasswordKey { get; private set; }
+
+        /// <summary>
+        ///     Client: the encryption of the connection to the host; null while there is none.
+        /// </summary>
+        public SecureLink Link => _link != null && _link.Ready ? _link : null;
+
         private void ListenerOnNetworkReceiveEvent(NetPeer peer, NetPacketReader reader, byte channel,
             DeliveryMethod deliveryMethod)
         {
@@ -284,11 +316,11 @@ namespace CS2M.Networking
             {
                 if (IsServer)
                 {
-                    ReceiveOnServer(peer, reader);
+                    ReceiveOnServer(peer, reader, deliveryMethod, channel);
                 }
                 else if (IsClient)
                 {
-                    ReceiveOnClient(peer, reader);
+                    ReceiveOnClient(peer, reader, deliveryMethod, channel);
                 }
             }
             catch (Exception e)
@@ -304,15 +336,66 @@ namespace CS2M.Networking
             }
         }
 
-        private static ReadOnlyMemory<byte> Payload(NetPacketReader reader) =>
-            new ReadOnlyMemory<byte>(reader.RawData, reader.Position, reader.AvailableBytes);
+        // LiteNetLib keeps messages in order per delivery method and channel, so the encryption counts each pair by itself
+        public static byte StreamOf(DeliveryMethod method, byte channel) => (byte)(((byte)method << 4) | (channel & 15));
 
-        private void ReceiveOnServer(NetPeer peer, NetPacketReader reader)
+        private static MessageOrder OrderOf(DeliveryMethod method)
+        {
+            switch (method)
+            {
+                case DeliveryMethod.ReliableOrdered:
+                    return MessageOrder.Each;
+                case DeliveryMethod.Sequenced:
+                case DeliveryMethod.ReliableSequenced:
+                    return MessageOrder.Newest;
+                default:
+                    return MessageOrder.Any;
+            }
+        }
+
+        private static byte[] Open(SecureLink link, NetPacketReader reader, DeliveryMethod method, byte channel) =>
+            link.Open(reader.RawData, reader.Position, reader.AvailableBytes, StreamOf(method, channel), OrderOf(method));
+
+        private static void Skip(SecureLink link, NetPacketReader reader, DeliveryMethod method, byte channel) =>
+            link.Skip(reader.RawData, reader.Position, reader.AvailableBytes, StreamOf(method, channel), OrderOf(method));
+
+        /// <summary>
+        ///     Host: the messages that set up the encryption, before anything else is read from a connection.
+        /// </summary>
+        private static void SetUpLink(NetPeer peer, PeerState state, NetPacketReader reader)
+        {
+            byte[] data = reader.AvailableBytes <= CommandPolicy.MaxPendingPacketBytes ? reader.GetRemainingBytes() : Array.Empty<byte>();
+            if (!SecureLink.IsHandshake(data))
+            {
+                // Up to 1.1.3 the join check came first, in the clear
+                Disconnect(peer, "The host has a newer version of CS2M. Update yours to join.");
+                return;
+            }
+
+            if (!state.Link.Handshake(data, out byte[] reply))
+            {
+                Disconnect(peer, "The connection could not be encrypted. Check that you and the host have the same version of CS2M.");
+                return;
+            }
+
+            if (reply != null)
+            {
+                peer.Send(reply, CommandPolicy.EditChannel, DeliveryMethod.ReliableOrdered);
+            }
+        }
+
+        private void ReceiveOnServer(NetPeer peer, NetPacketReader reader, DeliveryMethod method, byte channel)
         {
             if (!(peer.Tag is PeerState state))
             {
                 // Every accepted peer gets a state; anything else shouldn't be here
                 peer.Disconnect();
+                return;
+            }
+
+            if (!state.Link.Ready)
+            {
+                SetUpLink(peer, state, reader);
                 return;
             }
 
@@ -334,11 +417,18 @@ namespace CS2M.Networking
                     return;
                 }
 
-                CommandBase first = CommandInternal.Instance.Deserialize(Payload(reader));
-                if (first is PreconditionsCheckCommand check &&
+                byte[] opened = Open(state.Link, reader, method, channel);
+                if (opened == null)
+                {
+                    Disconnect(peer, "Invalid join request");
+                    return;
+                }
+
+                CommandBase first = CommandInternal.Instance.Deserialize(opened);
+                if (state.Request == null && first is PreconditionsCheckCommand check &&
                     CommandInternal.Instance.GetCommandHandler(typeof(PreconditionsCheckCommand)) is PreconditionsCheckHandler checkHandler)
                 {
-                    checkHandler.HandleOnServer(check, peer, state, JoinGuard);
+                    checkHandler.HandleOnServer(check, peer, state, JoinGuard, NetworkInterface.Instance.JoinLimiter, PasswordKey);
                 }
                 else
                 {
@@ -353,6 +443,7 @@ namespace CS2M.Networking
             if (size > CommandPolicy.MaxJoinerPacketBytes)
             {
                 RateLimitedLog.Warn($"size:{playerId}", $"Dropped a {size} byte message from player {playerId}: too big");
+                Skip(state.Link, reader, method, channel);
                 Strike(peer, state);
                 return;
             }
@@ -361,6 +452,7 @@ namespace CS2M.Networking
             if (!state.Messages.TryTake(1 + size / 8192.0))
             {
                 state.RateDrops++;
+                Skip(state.Link, reader, method, channel);
                 RateLimitedLog.Warn($"rate:{playerId}", $"Player {playerId} sends too fast, dropping messages");
                 if (state.RateDrops >= MaxRateDrops)
                 {
@@ -370,7 +462,23 @@ namespace CS2M.Networking
                 return;
             }
 
-            CommandBase command = CommandInternal.Instance.Deserialize(Payload(reader));
+            byte[] message = Open(state.Link, reader, method, channel);
+            if (message == null)
+            {
+                // Messages where only the newest counts can do without this one; after any other the two sides differ
+                if (method == DeliveryMethod.Sequenced)
+                {
+                    Strike(peer, state);
+                }
+                else
+                {
+                    Disconnect(peer, MessageChanged);
+                }
+
+                return;
+            }
+
+            CommandBase command = CommandInternal.Instance.Deserialize(message);
             Type type = command?.GetType();
             if (!CommandPolicy.IsJoinerCommand(type))
             {
@@ -403,7 +511,7 @@ namespace CS2M.Networking
             }
 
             Permission needed = Permissions.Needed(command);
-            if (!NetworkInterface.Instance.Permissions.Accepts(state.Player.Username, needed))
+            if (!NetworkInterface.Instance.Permissions.Accepts(state.Player.Identity, needed))
             {
                 // Their own game already stops them, so this is a change that slipped through or a changed game
                 RateLimitedLog.Warn($"permission:{playerId}", $"Refused {type.Name} from player {playerId}: the host doesn't allow {needed}");
@@ -441,7 +549,7 @@ namespace CS2M.Networking
             }
         }
 
-        private void ReceiveOnClient(NetPeer peer, NetPacketReader reader)
+        private void ReceiveOnClient(NetPeer peer, NetPacketReader reader, DeliveryMethod method, byte channel)
         {
             // A joiner only listens to the host it connected to
             if (_serverPeer == null || !ReferenceEquals(peer, _serverPeer))
@@ -449,14 +557,46 @@ namespace CS2M.Networking
                 return;
             }
 
+            if (!_link.Ready)
+            {
+                if (!_link.Handshake(reader.GetRemainingBytes(), out byte[] reply))
+                {
+                    Log.Warn("The host didn't encrypt the connection");
+                    _connectWait.Reset();
+                    ClientConnectFailedEvent?.Invoke();
+                    return;
+                }
+
+                peer.Send(reply, CommandPolicy.EditChannel, DeliveryMethod.ReliableOrdered);
+                string password = GetConnectionPassword();
+                byte[] salt = _link.Salt;
+                _passwordTask = Task.Run(() => string.IsNullOrEmpty(password) ? null : PasswordProof.MakeKey(password, salt));
+                return;
+            }
+
             int size = reader.AvailableBytes;
             if (size > CommandPolicy.MaxHostPacketBytes)
             {
                 RateLimitedLog.Warn("host-size", $"Dropped a {size} byte message from the host: too big");
+                Skip(_link, reader, method, channel);
                 return;
             }
 
-            CommandBase command = CommandInternal.Instance.Deserialize(Payload(reader));
+            byte[] message = Open(_link, reader, method, channel);
+            if (message == null)
+            {
+                RateLimitedLog.Warn("host-open", "Dropped a message that isn't from the host or was changed on its way");
+                if (method != DeliveryMethod.Sequenced)
+                {
+                    // Something is missing now. Closing it here makes the mod join again
+                    _linkBroken = true;
+                    peer.Disconnect();
+                }
+
+                return;
+            }
+
+            CommandBase command = CommandInternal.Instance.Deserialize(message);
             Type type = command?.GetType();
             CommandHandler handler = type != null ? CommandInternal.Instance.GetCommandHandler(type) : null;
             if (handler == null)
@@ -524,21 +664,21 @@ namespace CS2M.Networking
                 if (!ReferenceEquals(peer, exclude) && peer.Tag is PeerState { Registered: true })
                 {
                     data ??= CommandInternal.Instance.Serialize(message);
-                    Send(peer, data, method, channel);
+                    Send(peer, ((PeerState)peer.Tag).Link, data, method, channel);
                 }
             }
         }
 
-        private static void Send(NetPeer peer, byte[] data, DeliveryMethod method, byte channel)
+        private static void Send(NetPeer peer, SecureLink link, byte[] data, DeliveryMethod method, byte channel)
         {
             // Sequenced packets can't be split: anything too big for one goes the reliable way
-            if (method != DeliveryMethod.ReliableOrdered && data.Length > peer.GetMaxSinglePacketSize(method))
+            if (method != DeliveryMethod.ReliableOrdered && data.Length + SecureLink.Overhead > peer.GetMaxSinglePacketSize(method))
             {
                 method = DeliveryMethod.ReliableOrdered;
                 channel = CommandPolicy.EditChannel;
             }
 
-            peer.Send(data, channel, method);
+            peer.Send(link.Seal(data, StreamOf(method, channel)), channel, method);
         }
 
         private void ListenerOnPeerConnectedEvent(NetPeer peer)
@@ -554,8 +694,9 @@ namespace CS2M.Networking
                 }
 
                 _serverPeer = peer;
-                _connectWait.Reset();
-                ClientConnectSuccessfulEvent?.Invoke();
+                _connectWait.Restart();
+                _link = SecureLink.ForJoiner(out byte[] hello);
+                peer.Send(hello, CommandPolicy.EditChannel, DeliveryMethod.ReliableOrdered);
             }
             // Host: the registration deadline is checked in ProcessEvents (SweepPending)
         }
@@ -570,7 +711,7 @@ namespace CS2M.Networking
                     return;
                 }
 
-                bool mayReconnect = IsConnectionLoss(disconnectInfo.Reason);
+                bool mayReconnect = _linkBroken || IsConnectionLoss(disconnectInfo.Reason);
 
                 // A kick or ban carries its reason as a string
                 if (disconnectInfo.Reason == DisconnectReason.RemoteConnectionClose ||
@@ -581,7 +722,14 @@ namespace CS2M.Networking
                         if (disconnectInfo.AdditionalData != null && disconnectInfo.AdditionalData.AvailableBytes > 0)
                         {
                             string reason = disconnectInfo.AdditionalData.GetString(200);
-                            mayReconnect = reason == SessionFull || reason == HostBusy || reason == JoinTimedOut;
+                            mayReconnect = reason == SessionFull || reason == HostBusy || reason == JoinTimedOut ||
+                                           reason == JoinedTooOften || reason == MessageChanged;
+                            if (reason == JoinTimedOut && Link == null)
+                            {
+                                // A host up to 1.1.3 doesn't answer the first message at all
+                                reason = "The host has an older version of CS2M. You both need the same one.";
+                            }
+
                             NetworkInterface.DisconnectNotice = TextRules.CleanChat(reason, 200);
                         }
                     }
@@ -592,12 +740,16 @@ namespace CS2M.Networking
                 }
 
                 _serverPeer = null;
+                _link = null;
+                _passwordTask = null;
+                _linkBroken = false;
                 _connectWait.Reset();
                 ClientDisconnectEvent?.Invoke(mayReconnect);
             }
             else if (IsServer)
             {
                 _peers.Remove(peer);
+                NetworkInterface.Instance.ForgetJoinRequest(peer.Tag as PeerState);
                 RemotePlayer player = (peer.Tag as PeerState)?.Player;
                 player?.HandleDisconnect();
                 NetworkInterface.Instance.PlayerDisconnected(player);
@@ -672,10 +824,10 @@ namespace CS2M.Networking
 
             IPAddress address = request.RemoteEndPoint.Address;
             string key = address.ToString();
-            if (NetworkInterface.Instance.IsBanned(address))
+            if (NetworkInterface.Instance.Bans.HasAddress(key))
             {
                 Log.Info("Connection refused: banned by the host");
-                Reject(request, "You are banned from this session");
+                Reject(request, Banned);
                 return;
             }
 
@@ -686,8 +838,9 @@ namespace CS2M.Networking
                 return;
             }
 
-            int pending = _peers.Count(p => p.Tag is PeerState { Registered: false });
-            int pendingHere = _peers.Count(p => p.Tag is PeerState { Registered: false } s && s.Address == key);
+            // Those waiting to be let in have their own limit (NetworkInterface.PlayerWantsToJoin)
+            int pending = _peers.Count(p => p.Tag is PeerState { Registered: false, Request: null });
+            int pendingHere = _peers.Count(p => p.Tag is PeerState { Registered: false, Request: null } s && s.Address == key);
             int maxPlayers = ApiServer.GetMaxPlayers();
             // The host counts as one; joining peers hold a slot too, so a burst can't overfill the session
             if (_peers.Count >= MaxPeers || (maxPlayers > 0 && 1 + _peers.Count >= maxPlayers))
@@ -707,7 +860,7 @@ namespace CS2M.Networking
             NetPeer peer = request.AcceptIfKey(ConnectionKey);
             if (peer != null)
             {
-                peer.Tag = new PeerState(key);
+                peer.Tag = new PeerState(key, SecureLink.ForHost(_salt));
                 _peers.Add(peer);
             }
         }
@@ -720,7 +873,7 @@ namespace CS2M.Networking
         }
 
         /// <summary>
-        ///     Host: closes connections that didn't pass the join check in time.
+        ///     Host: closes connections that didn't pass the join check in time, or that the host didn't answer.
         /// </summary>
         private void SweepPending()
         {
@@ -732,8 +885,19 @@ namespace CS2M.Networking
             _sinceSweep.Restart();
             foreach (NetPeer peer in _peers.ToList())
             {
-                if (peer.Tag is PeerState { Registered: false } state &&
-                    state.Connected.Elapsed.TotalSeconds > RegisterTimeoutSeconds)
+                if (!(peer.Tag is PeerState { Registered: false } state))
+                {
+                    continue;
+                }
+
+                if (state.Request != null)
+                {
+                    if (state.Request.Since.Elapsed.TotalSeconds > ApprovalTimeoutSeconds)
+                    {
+                        Disconnect(peer, "The host didn't answer");
+                    }
+                }
+                else if (state.Connected.Elapsed.TotalSeconds > RegisterTimeoutSeconds)
                 {
                     Log.Info($"A joining peer did not register within {RegisterTimeoutSeconds} seconds");
                     Disconnect(peer, JoinTimedOut);
@@ -785,7 +949,16 @@ namespace CS2M.Networking
                     NatHolePunchFailedEvent?.Invoke();
                 }
 
-                if (!_stopped && _connectWait.IsRunning && _connectWait.Elapsed.TotalSeconds > ConnectTimeoutSeconds)
+                if (!_stopped && _passwordTask != null && _passwordTask.IsCompleted)
+                {
+                    PasswordKey = _passwordTask.Status == TaskStatus.RanToCompletion ? _passwordTask.Result : null;
+                    _passwordTask = null;
+                    _connectWait.Reset();
+                    ClientConnectSuccessfulEvent?.Invoke();
+                }
+
+                if (!_stopped && _connectWait.IsRunning && _connectWait.Elapsed.TotalSeconds >
+                    (_serverPeer != null ? LinkTimeoutSeconds : ConnectTimeoutSeconds))
                 {
                     _connectWait.Reset();
                     Log.Debug("Connecting to the server timed out");
@@ -833,7 +1006,7 @@ namespace CS2M.Networking
         {
             byte[] data = CommandInternal.Instance.Serialize(message);
             CommandPolicy.DeliveryOf(message.GetType(), out DeliveryMethod method, out byte channel);
-            Send(peer, data, method, channel);
+            Send(peer, ((PeerState)peer.Tag).Link, data, method, channel);
 
             RemotePlayer player = (peer.Tag as PeerState)?.Player;
             Log.Debug($"Sending {message.GetType().Name} to {(player != null ? $"player {player.PlayerId}" : "a joining peer")}");
@@ -842,7 +1015,7 @@ namespace CS2M.Networking
         public void SendToServer(CommandBase message)
         {
             NetPeer server = _serverPeer;
-            if (server == null || server.ConnectionState != ConnectionState.Connected)
+            if (server == null || server.ConnectionState != ConnectionState.Connected || Link == null)
             {
                 Log.Debug($"Not connected to the server, dropping {message.GetType().Name}");
                 return;
@@ -850,7 +1023,7 @@ namespace CS2M.Networking
 
             byte[] data = CommandInternal.Instance.Serialize(message);
             CommandPolicy.DeliveryOf(message.GetType(), out DeliveryMethod method, out byte channel);
-            Send(server, data, method, channel);
+            Send(server, Link, data, method, channel);
 
             Log.Trace($"Sending {message.GetType().Name} to server");
         }
@@ -867,6 +1040,11 @@ namespace CS2M.Networking
 
             // Let the user know that we are trying to start the server
             Log.Info($"Attempting to start server on port {_connectionConfig.Port}...");
+
+            if (!string.IsNullOrEmpty(_connectionConfig.Password))
+            {
+                PasswordKey = PasswordProof.MakeKey(_connectionConfig.Password, _salt);
+            }
 
             // Attempt to start the server
             bool result = _netManager.Start(_connectionConfig.Port);
@@ -902,6 +1080,7 @@ namespace CS2M.Networking
             _natWait.Reset();
             _connectWait.Reset();
             _resolveTask = null;
+            _passwordTask = null;
             _apiServer.Stop();
             _netManager.Stop();
             _peers.Clear();

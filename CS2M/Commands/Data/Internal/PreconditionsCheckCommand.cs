@@ -9,9 +9,19 @@
         public string Username { get; set; }
 
         /// <summary>
-        ///     An optional password if the server is set up to
-        ///     require a password.
+        ///     Shows that the player typed a password and which, without
+        ///     containing it (PasswordProof). Null without a password.
         /// </summary>
-        public string Password { get; set; }
+        public byte[] PasswordProof { get; set; }
+
+        /// <summary>
+        ///     The public key of the player's install (PlayerIdentity).
+        /// </summary>
+        public byte[] PlayerKey { get; set; }
+
+        /// <summary>
+        ///     Shows that the player has the key that goes with it.
+        /// </summary>
+        public byte[] PlayerSignature { get; set; }
     }
 }

@@ -190,5 +190,20 @@
   "CS2M.UI.Reconnect.Status": "Connection lost. Reconnecting ({N})… Changes you make now will be lost.",
   "CS2M.UI.Reconnect.Cancel": "Cancel",
   "CS2M.UI.Reconnect.Failed": "The connection to the host was lost and reconnecting failed. This city is now your own copy.",
-  "CS2M.UI.Moderation.OK": "OK"
+  "CS2M.UI.Moderation.OK": "OK",
+  "Options.OPTION[CS2M.CS2M.Mod.ModSettings.ApproveJoiners]": "Ask before a player joins",
+  "Options.OPTION_DESCRIPTION[CS2M.CS2M.Mod.ModSettings.ApproveJoiners]": "While you host, new players get your city only after you let them in. Players you let in can come back without asking until you close the game.",
+  "CS2M.UI.JoinStatus[CONNECTION_ESTABLISHED]": "Asking to join...",
+  "CS2M.UI.JoinStatus[WAITING_TO_JOIN]": "Waiting for the host to let you in...",
+  "CS2M.UI.JoinError.HostPassword": "This host doesn't use the password you typed. If the session has no password, clear the field and try again.",
+  "CS2M.UI.JoinRequest.Title": "{NAME} wants to join",
+  "CS2M.UI.JoinRequest.Code": "Code {CODE}",
+  "CS2M.UI.JoinRequest.CodeHint": "The player sees the same code. Ask them for it if you want to be sure it's really them.",
+  "CS2M.UI.JoinRequest.YourCode": "Your code is {CODE}. The host sees the same one.",
+  "CS2M.UI.JoinRequest.Allow": "Let in",
+  "CS2M.UI.JoinRequest.Refuse": "Refuse",
+  "CS2M.UI.JoinRequest.Chat": "{0} wants to join",
+  "CS2M.UI.JoinRequest.Ask": "Ask before a player joins:",
+  "CS2M.UI.JoinRequest.On": "On",
+  "CS2M.UI.JoinRequest.Off": "Off"
 }

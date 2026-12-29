@@ -27,16 +27,32 @@ namespace CS2M.Commands.Handler.Internal
 
         /// <summary>
         ///     Host: a connection asks to join. Only called for a connection that hasn't passed yet
-        ///     (NetworkManager drops it otherwise), so the city is sent at most once per join.
+        ///     (NetworkManager drops it otherwise), so the city is sent at most once per join, and only after
+        ///     the host let them in.
         /// </summary>
-        public void HandleOnServer(PreconditionsCheckCommand command, NetPeer peer, PeerState state, JoinGuard guard)
+        public void HandleOnServer(PreconditionsCheckCommand command, NetPeer peer, PeerState state, JoinGuard guard,
+            JoinLimiter limiter, byte[] passwordKey)
         {
-            if (state.Registered)
+            if (state.Registered || state.Request != null)
             {
                 return;
             }
 
             Log.Debug("Received Preconditions Check from a joining peer");
+
+            string identity = PlayerIdentity.Verify(command.PlayerKey, command.PlayerSignature, state.Link.Binding);
+            if (identity == null)
+            {
+                guard.RecordFailure(state.Address);
+                NetworkManager.Disconnect(peer, "Invalid join request");
+                return;
+            }
+
+            if (NetworkInterface.Instance.Bans.HasPlayer(identity))
+            {
+                NetworkManager.Disconnect(peer, NetworkManager.Banned);
+                return;
+            }
 
             command.Mods = (command.Mods ?? new List<string>()).Take(MaxListEntries).ToList();
             command.DlcIds = (command.DlcIds ?? new List<int>()).Take(MaxListEntries).ToList();
@@ -64,8 +80,8 @@ namespace CS2M.Commands.Handler.Internal
             }
 
             // Check the password (only if the server has one). The attempt itself is never logged.
-            string password = NetworkInterface.Instance.LocalPlayer.GetConnectionPassword();
-            if (!string.IsNullOrEmpty(password) && !TextRules.PasswordMatches(password, command.Password))
+            if (passwordKey != null &&
+                !PasswordProof.Matches(PasswordProof.FromJoiner(passwordKey, state.Link.Binding), command.PasswordProof))
             {
                 Log.Debug("[Preconditions Check] Password check failed.");
                 result.Errors |= PreconditionsUtil.Errors.PASSWORD_INCORRECT;
@@ -75,10 +91,21 @@ namespace CS2M.Commands.Handler.Internal
             {
                 guard.RecordSuccess(state.Address);
                 state.ExtraDlcs = CompatRules.ExtraDlcs(command.DlcIds, DlcCompat.RequiredDLCsForSync);
-                NetworkInterface.Instance.LocalPlayer.SendToClient(peer, new PreconditionsSuccessCommand { Content = HostContent.Collect() });
+                if (!NetworkInterface.Instance.WasLetIn(identity) && limiter.WasRefused(identity, state.Address))
+                {
+                    NetworkManager.Disconnect(peer, NetworkManager.Refused);
+                }
+                else if (!limiter.TryJoin(identity, state.Address))
+                {
+                    Log.Info($"[Preconditions Check] '{username}' was turned away: joined too often in a short while.");
+                    NetworkManager.Disconnect(peer, NetworkManager.JoinedTooOften);
+                }
+                else
+                {
+                    // Lets them in, or asks the host first
+                    NetworkInterface.Instance.PlayerWantsToJoin(peer, state, username, identity);
+                }
 
-                // Add the new player as a connected player (sends the city)
-                NetworkInterface.Instance.RegisterPlayer(peer, state, username);
                 return;
             }
 

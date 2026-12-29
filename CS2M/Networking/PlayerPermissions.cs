@@ -6,8 +6,8 @@ using CS2M.BaseGame;
 namespace CS2M.Networking
 {
     /// <summary>
-    ///     Host: what each player may do. Kept by name until the game closes, so leaving and joining again (or a lost
-    ///     connection) doesn't lift anything. Main thread only.
+    ///     Host: what each player may do. Kept by install (<see cref="PlayerIdentity" />) until the game closes, so
+    ///     leaving and joining again, under another name too, doesn't lift anything. Main thread only.
     /// </summary>
     public class PlayerPermissions
     {
@@ -44,13 +44,13 @@ namespace CS2M.Networking
         public Permission Default { get; set; } = Permission.All;
 
         /// <summary>
-        ///     What a player may do. The first call for a name (when they join) gives them the default.
+        ///     What a player may do. The first call for a player (when they join) gives them the default.
         /// </summary>
-        public Permission Get(string name) => Find(name).Allowed;
+        public Permission Get(string player) => Find(player).Allowed;
 
-        public void Set(string name, Permission allowed)
+        public void Set(string player, Permission allowed)
         {
-            Entry entry = Find(name);
+            Entry entry = Find(player);
             entry.Before = Effective(entry);
             entry.Allowed = allowed & Permission.All;
             entry.ChangedAt = _now();
@@ -59,18 +59,18 @@ namespace CS2M.Networking
         /// <summary>
         ///     Whether the host accepts something that needs any one of these permissions.
         /// </summary>
-        public bool Accepts(string name, Permission needed) => Permissions.Allows(Effective(Find(name)), needed);
+        public bool Accepts(string player, Permission needed) => Permissions.Allows(Effective(Find(player)), needed);
 
         private Permission Effective(Entry entry) =>
             _now() - entry.ChangedAt < GraceSeconds ? entry.Allowed | entry.Before : entry.Allowed;
 
-        private Entry Find(string name)
+        private Entry Find(string player)
         {
-            name = name ?? "";
-            if (!_players.TryGetValue(name, out Entry entry))
+            player = player ?? "";
+            if (!_players.TryGetValue(player, out Entry entry))
             {
                 entry = new Entry { Allowed = Default, Before = Default, ChangedAt = double.NegativeInfinity };
-                _players[name] = entry;
+                _players[player] = entry;
             }
 
             return entry;

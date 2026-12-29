@@ -90,6 +90,8 @@ namespace CS2M
             updateSystem.UpdateAt<UISystem>(SystemUpdatePhase.UIUpdate);
             // What the host lets each player do
             updateSystem.UpdateAt<PermissionsUISystem>(SystemUpdatePhase.UIUpdate);
+            // Players asking the host to let them in
+            updateSystem.UpdateAt<JoinRequestsUISystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<ToolGuardSystem>(SystemUpdatePhase.PreTool);
             // Zoning: capture on the frame the zone tool applies, apply what other players send
             updateSystem.UpdateBefore<ZoneCaptureSystem, ApplyZonesSystem>(SystemUpdatePhase.ApplyTool);

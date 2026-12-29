@@ -8,6 +8,7 @@ import mod from "../../mod.json";
 import styles from "./hud.module.scss";
 import {ResyncButton, ResyncStatus} from "./resync";
 import {NewJoinerPermissions} from "./permissions";
+import {ApproveJoiners} from "./join-requests";
 import {DriftBadge, DriftNotice} from "./desync";
 import {FollowButton} from "./follow";
 import {BannedPlayers, DisconnectNotice, PlayerActions} from "./moderation";
@@ -99,7 +100,7 @@ export const MultiplayerHud = () => {
                 ))}
             </div>
             <NewJoinerPermissions/>
-            {players.some(p => p.me && p.n.endsWith(" (host)")) && <BannedPlayers/>}
+            {players.some(p => p.me && p.n.endsWith(" (host)")) && <><ApproveJoiners/><BannedPlayers/></>}
             <div className={styles.messages}>
                 {messages.slice(-VISIBLE_MESSAGES).map((message, i) => message.user === "CS2M" ? (
                     // notices (joined, left, server started) without a sender
