@@ -33,6 +33,21 @@ namespace CS2M.Test
             Assert.That(CompatRules.ExtraDlcs(null, new[] { 3 }), Is.Empty);
         }
 
+        [TestCase("164823", null, true)]
+        [TestCase("164823", "CS2M", true)]
+        // A copy in the local Mods folder has no page
+        [TestCase(null, "CS2M", true)]
+        [TestCase("", "CS2M.API", true)]
+        [TestCase(null, "CS2M.BaseGame", true)]
+        [TestCase("75426", "I18NEverywhere", false)]
+        [TestCase(null, "CS2MTools", false)]
+        [TestCase("", "", false)]
+        [TestCase(null, null, false)]
+        public void IsCs2m(string platformId, string assembly, bool own)
+        {
+            Assert.That(CompatRules.IsCs2m(platformId, assembly), Is.EqualTo(own));
+        }
+
         [TestCase("JadeRoadRadio", true)]
         [TestCase("DeluxeRelaxRadio", true)]
         [TestCase("Cold Wave Channel", true)]

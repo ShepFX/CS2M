@@ -19,7 +19,8 @@ namespace CS2M.Mods
 
         public List<ModConnection> ConnectedMods { get; } = new();
 
-        public List<string> RequiredModsForSync => ConnectedNonClientModNames.ToList();
+        // Once each: with two copies of CS2M installed its own connection could be found twice
+        public List<string> RequiredModsForSync => ConnectedNonClientModNames.Distinct().ToList();
 
         private IEnumerable<string> ConnectedNonClientModNames
         {
