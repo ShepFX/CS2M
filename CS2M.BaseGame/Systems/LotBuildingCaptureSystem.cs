@@ -105,7 +105,7 @@ namespace CS2M.BaseGame.Systems
         /// </summary>
         internal List<DefinitionData> Describe(Entity building)
         {
-            DefinitionData main = DescribeBuilding(building, out string prefab, out Game.Objects.Transform transform);
+            DefinitionData main = DescribeObject(building, out string prefab, out Game.Objects.Transform transform);
             if (main == null)
             {
                 return null;
@@ -117,7 +117,10 @@ namespace CS2M.BaseGame.Systems
             return definitions;
         }
 
-        private DefinitionData DescribeBuilding(Entity building, out string prefab, out Game.Objects.Transform transform)
+        /// <summary>
+        ///     The building, or any other object, by itself.
+        /// </summary>
+        internal DefinitionData DescribeObject(Entity building, out string prefab, out Game.Objects.Transform transform)
         {
             transform = EntityManager.GetComponentData<Game.Objects.Transform>(building);
             prefab = PrefabLookup.Name(_prefabSystem, EntityManager.GetComponentData<PrefabRef>(building).m_Prefab);

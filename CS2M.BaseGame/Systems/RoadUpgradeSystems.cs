@@ -176,19 +176,11 @@ namespace CS2M.BaseGame.Systems
                 }
                 else if (EntityManager.HasComponent<Node>(entity))
                 {
-                    string prefab = PrefabLookup.Name(_prefabSystem, EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab);
-                    if (prefab == null)
+                    NodeUpgradeData data = DescribeNode(entity, pair.Value.Ref);
+                    if (data != null)
                     {
-                        continue;
+                        nodes.Add(data);
                     }
-
-                    var data = new NodeUpgradeData { Node = pair.Value.Ref ?? NetRefs.Describe(EntityManager, entity), Prefab = prefab };
-                    ReadUpgrades(entity, out bool has, out uint general, out uint left, out uint right);
-                    data.HasUpgrades = has;
-                    data.General = general;
-                    data.Left = left;
-                    data.Right = right;
-                    nodes.Add(data);
                 }
             }
 
@@ -200,6 +192,23 @@ namespace CS2M.BaseGame.Systems
 
             Command.SendToAll(new RoadUpgradeCommand { Edges = edges.ToArray(), Nodes = nodes.ToArray() });
             BaseGameLog.Info($"Road upgrades sent: {edges.Count} segment(s), {nodes.Count} junction(s) changed in place");
+        }
+
+        internal NodeUpgradeData DescribeNode(Entity entity, CS2M.BaseGame.Commands.NetRef before)
+        {
+            string prefab = PrefabLookup.Name(_prefabSystem, EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab);
+            if (prefab == null)
+            {
+                return null;
+            }
+
+            var data = new NodeUpgradeData { Node = before ?? NetRefs.Describe(EntityManager, entity), Prefab = prefab };
+            ReadUpgrades(entity, out bool has, out uint general, out uint left, out uint right);
+            data.HasUpgrades = has;
+            data.General = general;
+            data.Left = left;
+            data.Right = right;
+            return data;
         }
 
         internal EdgeUpgradeData DescribeEdge(Entity entity, CS2M.BaseGame.Commands.NetRef before)

@@ -313,6 +313,40 @@ namespace CS2M.BaseGame
             }
         }
 
+        /// <summary>
+        ///     Lets the game rebuild what the removed segments and junctions leave behind: the junctions at their ends,
+        ///     and segments a removed junction only touched.
+        /// </summary>
+        public static void UpdateAround(EntityManager em, HashSet<Entity> removed)
+        {
+            var around = new HashSet<Entity>();
+            foreach (Entity entity in removed)
+            {
+                if (em.HasComponent<Edge>(entity))
+                {
+                    Edge edge = em.GetComponentData<Edge>(entity);
+                    around.Add(edge.m_Start);
+                    around.Add(edge.m_End);
+                }
+                else if (em.HasBuffer<ConnectedEdge>(entity))
+                {
+                    foreach (ConnectedEdge connected in em.GetBuffer<ConnectedEdge>(entity, true))
+                    {
+                        around.Add(connected.m_Edge);
+                    }
+                }
+            }
+
+            around.ExceptWith(removed);
+            foreach (Entity entity in around)
+            {
+                if (em.Exists(entity) && !em.HasComponent<Deleted>(entity))
+                {
+                    MarkUpdated(em, entity);
+                }
+            }
+        }
+
         // ---------- search tree lookups ----------
 
         private struct Collector : INativeQuadTreeIterator<Entity, QuadTreeBoundsXZ>, IUnsafeQuadTreeIterator<Entity, QuadTreeBoundsXZ>

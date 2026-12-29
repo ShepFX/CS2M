@@ -120,7 +120,7 @@ namespace CS2M.BaseGame.Systems
         ///     The block of each command, or Entity.Null. The few commands are indexed by position, not the city's
         ///     blocks, so a big city costs one lookup per block and no memory.
         /// </summary>
-        private Entity[] FindBlocks(List<ZoneCellsCommand> commands)
+        internal Entity[] FindBlocks(List<ZoneCellsCommand> commands)
         {
             var found = new Entity[commands.Count];
             var index = new Dictionary<long, List<int>>();
