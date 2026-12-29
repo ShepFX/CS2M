@@ -14,7 +14,6 @@ using Game.Serialization;
 using Game.Settings;
 using HarmonyLib;
 using Unity.Jobs;
-using UnityEngine;
 using Hash128 = Colossal.Hash128;
 using Version = Game.Version;
 
@@ -149,7 +148,8 @@ namespace CS2M.Helpers
 
         public async Task<SlicedPacketStream> SaveGame(int sliceLength)
         {
-            // See GameManager::Save
+            // See GameManager::Save, which also cleans up the memory first. That stops the game for longer in a
+            // bigger city and the save doesn't need it, so someone joining doesn't cause it.
             while (_saveGameSystem.Enabled)
             {
                 // another save is running, and it needs the main thread to finish
@@ -165,21 +165,25 @@ namespace CS2M.Helpers
 
             try
             {
-                // Cleanup memory
-                Resources.UnloadUnusedAssets();
-                GC.Collect();
-
-                Log.Debug($"[SaveGame] GC took {watch.ElapsedMilliseconds}ms");
-                watch.Restart();
-
                 // Save game to packet stream
                 var stream = new SlicedPacketStream(sliceLength);
                 _saveGameSystem.stream = stream;
                 _saveGameSystem.context = new Context(Purpose.SaveGame, Version.current, Hash128.Empty);
-                await _saveGameSystem.RunOnce();
+                Task saving = _saveGameSystem.RunOnce();
+                long longestFrame = 0;
+                while (!saving.IsCompleted)
+                {
+                    // Continues in the next frame
+                    long before = watch.ElapsedMilliseconds;
+                    await Task.Yield();
+                    longestFrame = Math.Max(longestFrame, watch.ElapsedMilliseconds - before);
+                }
+
+                await saving;
                 stream.Flush();
 
-                Log.Debug($"[SaveGame] Save took {watch.ElapsedMilliseconds}ms");
+                Log.Info($"Saved the city for joining in {watch.ElapsedMilliseconds} ms, longest frame {longestFrame} ms, " +
+                         $"{stream.Length / 1048576f:0.0} MB");
                 return stream;
             }
             finally

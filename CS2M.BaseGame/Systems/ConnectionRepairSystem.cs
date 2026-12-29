@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Colossal.Mathematics;
+using Colossal.Serialization.Entities;
 using CS2M.API.Commands;
 using Game;
 using Game.Buildings;
@@ -22,7 +23,7 @@ namespace CS2M.BaseGame.Systems
     ///     the pipe can end at a junction of its own at the same spot, or at one that doesn't belong to the building:
     ///     it looks connected, but nothing flows.
     ///     Runs a moment after other players' building work arrives, and once when a session starts, which also
-    ///     repairs what was left like that in the city.
+    ///     repairs what was left like that in the city. It goes through all buildings, a little every frame.
     /// </summary>
     public partial class ConnectionRepairSystem : GameSystemBase
     {
@@ -54,6 +55,13 @@ namespace CS2M.BaseGame.Systems
         private EntityArchetype _archetype;
         private bool _inSession;
 
+        // the pass that is under way, or null. It stops for this frame wherever it yields
+        private IEnumerator<bool> _pass;
+        private FrameBudget _budget;
+
+        // of each building type met in this pass; few have any
+        private readonly Dictionary<Entity, List<ConnectionPoint>> _points = new Dictionary<Entity, List<ConnectionPoint>>();
+
         /// <summary>
         ///     Something another player built was just queued here.
         /// </summary>
@@ -84,6 +92,7 @@ namespace CS2M.BaseGame.Systems
             if (Command.CurrentRole == MultiplayerRole.None)
             {
                 _inSession = false;
+                Stop();
                 return;
             }
 
@@ -94,92 +103,158 @@ namespace CS2M.BaseGame.Systems
                 CheckSoon();
             }
 
-            if (UnityEngine.Time.realtimeSinceStartup < _due)
+            // what arrives during a pass gets one of its own afterwards
+            if (_pass == null && UnityEngine.Time.realtimeSinceStartup >= _due)
+            {
+                _due = float.MaxValue;
+                _pass = Check();
+            }
+
+            if (_pass == null)
             {
                 return;
             }
 
-            _due = float.MaxValue;
+            _budget = FrameBudget.Start();
+            bool more = false;
             try
             {
-                Check();
+                more = _pass.MoveNext();
             }
             catch (System.Exception e)
             {
                 Inbound.Failed(nameof(ConnectionRepairSystem), e);
             }
+
+            if (!more)
+            {
+                Stop();
+            }
         }
 
-        private void Check()
+        protected override void OnGamePreload(Purpose purpose, GameMode mode)
+        {
+            base.OnGamePreload(purpose, mode);
+            Stop();
+        }
+
+        protected override void OnDestroy()
+        {
+            Stop();
+            base.OnDestroy();
+        }
+
+        private void Stop()
+        {
+            _pass?.Dispose();
+            _pass = null;
+        }
+
+        private IEnumerator<bool> Check()
         {
             int adopted = 0;
+            int rejoined = 0;
+            _points.Clear();
             var rejoin = new Dictionary<Entity, Entity>();
-            using (NativeArray<Entity> buildings = _buildings.ToEntityArray(Allocator.Temp))
+            using (NativeArray<Entity> buildings = _buildings.ToEntityArray(Allocator.Persistent))
             {
-                foreach (Entity building in buildings)
+                for (int i = 0; i < buildings.Length; i++)
                 {
-                    Entity prefab = EntityManager.GetComponentData<PrefabRef>(building).m_Prefab;
-                    if (!EntityManager.HasBuffer<PrefabNet>(prefab))
+                    if (_budget.Spent)
                     {
-                        continue;
+                        // nothing found may wait for the next frame: it could be gone by then
+                        rejoined += Rejoin(rejoin);
+                        rejoin.Clear();
+                        yield return true;
                     }
 
-                    Transform transform = EntityManager.GetComponentData<Transform>(building);
-                    foreach (ConnectionPoint point in ConnectionPoints(prefab))
-                    {
-                        float3 position = ObjectUtils.LocalToWorld(transform, point.Position);
-                        Entity own = NetRefs.OwnJunction(EntityManager, building, position, point.Net, SameSpot);
-                        List<Entity> nodes = NetRefs.JunctionsAt(EntityManager, position, point.Net, SameSpot, float.MaxValue);
-                        nodes.RemoveAll(node => node == own || rejoin.ContainsKey(node) || EntityManager.HasComponent<Owner>(node));
-                        if (nodes.Count == 0)
-                        {
-                            continue;
-                        }
-
-                        // power lines can cross at the same spot, one above the other
-                        nodes.Sort((a, b) => HeightTo(a, position.y).CompareTo(HeightTo(b, position.y)));
-                        if (own == Entity.Null)
-                        {
-                            Entity nearest = nodes[0];
-                            if (HeightTo(nearest, position.y) > HeightDifference)
-                            {
-                                if (_reported.Add(nearest))
-                                {
-                                    BaseGameLog.Info($"Junction at {EntityManager.GetComponentData<Node>(nearest).m_Position} is " +
-                                                     $"too far above or below a building's connection point at {position}, left alone");
-                                }
-
-                                continue;
-                            }
-
-                            if (HasOwnedSegment(nearest))
-                            {
-                                continue;
-                            }
-
-                            Adopt(building, nearest, point);
-                            nodes.RemoveAt(0);
-                            own = nearest;
-                            adopted++;
-                        }
-
-                        float height = EntityManager.GetComponentData<Node>(own).m_Position.y;
-                        foreach (Entity node in nodes)
-                        {
-                            if (HeightTo(node, height) <= DuplicateHeight)
-                            {
-                                rejoin[node] = own;
-                            }
-                        }
-                    }
+                    adopted += Check(buildings[i], rejoin);
                 }
             }
 
-            int rejoined = Rejoin(rejoin);
+            rejoined += Rejoin(rejoin);
             if (adopted > 0 || rejoined > 0)
             {
                 BaseGameLog.Info($"Connected to their buildings: {adopted} junction(s), {rejoined} pipe(s) or power line(s)");
             }
+        }
+
+        /// <summary>
+        ///     Gives the building the junctions at its connection points, and collects in <paramref name="rejoin" />
+        ///     those whose segments should end at one of its own instead.
+        /// </summary>
+        /// <returns>How many junctions it was given.</returns>
+        private int Check(Entity building, Dictionary<Entity, Entity> rejoin)
+        {
+            // it can be gone since the pass began
+            if (!EntityManager.HasBuffer<BuildingNet>(building) || EntityManager.HasComponent<Deleted>(building))
+            {
+                return 0;
+            }
+
+            Entity prefab = EntityManager.GetComponentData<PrefabRef>(building).m_Prefab;
+            if (!_points.TryGetValue(prefab, out List<ConnectionPoint> points))
+            {
+                points = ConnectionPoints(prefab);
+                _points[prefab] = points;
+            }
+
+            if (points.Count == 0)
+            {
+                return 0;
+            }
+
+            int adopted = 0;
+            Transform transform = EntityManager.GetComponentData<Transform>(building);
+            foreach (ConnectionPoint point in points)
+            {
+                float3 position = ObjectUtils.LocalToWorld(transform, point.Position);
+                Entity own = NetRefs.OwnJunction(EntityManager, building, position, point.Net, SameSpot);
+                List<Entity> nodes = NetRefs.JunctionsAt(EntityManager, position, point.Net, SameSpot, float.MaxValue);
+                nodes.RemoveAll(node => node == own || rejoin.ContainsKey(node) || EntityManager.HasComponent<Owner>(node));
+                if (nodes.Count == 0)
+                {
+                    continue;
+                }
+
+                // power lines can cross at the same spot, one above the other
+                nodes.Sort((a, b) => HeightTo(a, position.y).CompareTo(HeightTo(b, position.y)));
+                if (own == Entity.Null)
+                {
+                    Entity nearest = nodes[0];
+                    if (HeightTo(nearest, position.y) > HeightDifference)
+                    {
+                        if (_reported.Add(nearest))
+                        {
+                            BaseGameLog.Info($"Junction at {EntityManager.GetComponentData<Node>(nearest).m_Position} is " +
+                                             $"too far above or below a building's connection point at {position}, left alone");
+                        }
+
+                        continue;
+                    }
+
+                    if (HasOwnedSegment(nearest))
+                    {
+                        continue;
+                    }
+
+                    Adopt(building, nearest, point);
+                    nodes.RemoveAt(0);
+                    own = nearest;
+                    adopted++;
+                }
+
+                float height = EntityManager.GetComponentData<Node>(own).m_Position.y;
+                foreach (Entity node in nodes)
+                {
+                    if (HeightTo(node, height) <= DuplicateHeight)
+                    {
+                        rejoin[node] = own;
+                    }
+                }
+            }
+
+            return adopted;
         }
 
         /// <summary>
@@ -188,6 +263,11 @@ namespace CS2M.BaseGame.Systems
         private List<ConnectionPoint> ConnectionPoints(Entity prefab)
         {
             var points = new List<ConnectionPoint>();
+            if (!EntityManager.HasBuffer<PrefabNet>(prefab))
+            {
+                return points;
+            }
+
             DynamicBuffer<PrefabNet> nets = EntityManager.GetBuffer<PrefabNet>(prefab, true);
             for (int i = 0; i < nets.Length; i++)
             {

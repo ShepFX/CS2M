@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Colossal.Serialization.Entities;
 using CS2M.API.Commands;
 using CS2M.BaseGame.Commands;
 using Game;
@@ -22,6 +23,7 @@ namespace CS2M.BaseGame.Systems
     ///     problem the others don't. The host sends its icons and the joiners show exactly those.
     ///     Only the icons are changed: the state underneath stays the joiner's own, and its game puts some icons
     ///     back by itself, so the joiner compares about once a second.
+    ///     Both go through the icons in passes, a little every frame: a power cut can mean thousands of them.
     /// </summary>
     public partial class AlertSyncSystem : GameSystemBase
     {
@@ -57,7 +59,7 @@ namespace CS2M.BaseGame.Systems
 
         private struct Shown
         {
-            public Entity Icon;
+            public Entity Target;
             public IconPriority Priority;
             public bool Elsewhere;
             public float3 Location;
@@ -78,6 +80,10 @@ namespace CS2M.BaseGame.Systems
         private EntityQuery _buildingConfiguration;
         private readonly Dictionary<Entity, bool> _shared = new Dictionary<Entity, bool>();
 
+        // the pass that is under way, or null. It stops for this frame wherever it yields
+        private IEnumerator<bool> _pass;
+        private FrameBudget _budget;
+
         // host: what the joiners were told
         private Dictionary<IconKey, KeyValuePair<AlertData, string>> _sent;
         private float _lastSend;
@@ -87,6 +93,9 @@ namespace CS2M.BaseGame.Systems
         private Dictionary<string, Wanted> _wanted;
         private Dictionary<string, Wanted> _incoming;
         private float _lastShow;
+
+        // joiner: the pass is going through the host's icons, so they can't change now
+        private bool _comparing;
 
         protected override void OnCreate()
         {
@@ -112,28 +121,31 @@ namespace CS2M.BaseGame.Systems
             {
                 case MultiplayerRole.Server:
                     Pending.Clear();
-                    if (now - _lastSend >= SendInterval)
+                    if (_pass == null && now - _lastSend >= SendInterval)
                     {
                         _lastSend = now;
-                        Send(now);
+                        _pass = Send(now);
                     }
 
+                    Continue();
                     break;
                 case MultiplayerRole.Client:
                     _wanted ??= FromCity();
-                    while (Pending.TryDequeue(out AlertsCommand command))
+                    while (!_comparing && Pending.TryDequeue(out AlertsCommand command))
                     {
                         Receive(command);
                     }
 
-                    if (now - _lastShow >= ShowInterval)
+                    if (_pass == null && now - _lastShow >= ShowInterval)
                     {
                         _lastShow = now;
-                        Show();
+                        _pass = Show();
                     }
 
+                    Continue();
                     break;
                 default:
+                    Stop();
                     _sent = null;
                     _wanted = null;
                     _incoming = null;
@@ -143,50 +155,89 @@ namespace CS2M.BaseGame.Systems
             }
         }
 
+        protected override void OnGamePreload(Purpose purpose, GameMode mode)
+        {
+            base.OnGamePreload(purpose, mode);
+            Stop();
+        }
+
+        protected override void OnDestroy()
+        {
+            Stop();
+            base.OnDestroy();
+        }
+
         // ---------- both sides ----------
 
-        /// <summary>
-        ///     The warning icons in this city now, by owner and icon prefab.
-        /// </summary>
-        private Dictionary<IconKey, Shown> Read()
+        private void Continue()
         {
-            var icons = new Dictionary<IconKey, Shown>();
-            using (NativeArray<Entity> owners = _owners.ToEntityArray(Allocator.Temp))
+            if (_pass == null)
             {
-                foreach (Entity owner in owners)
-                {
-                    DynamicBuffer<IconElement> elements = EntityManager.GetBuffer<IconElement>(owner, true);
-                    for (int i = 0; i < elements.Length; i++)
-                    {
-                        Entity entity = elements[i].m_Icon;
-                        if (!EntityManager.Exists(entity) || !EntityManager.HasComponent<Icon>(entity) ||
-                            !EntityManager.HasComponent<PrefabRef>(entity) || EntityManager.HasComponent<Temp>(entity) ||
-                            EntityManager.HasComponent<Deleted>(entity))
-                        {
-                            continue;
-                        }
-
-                        Icon icon = EntityManager.GetComponentData<Icon>(entity);
-                        Entity prefab = EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab;
-                        if (icon.m_ClusterLayer != IconClusterLayer.Default || icon.m_Priority < IconPriority.Info ||
-                            !IsShared(prefab))
-                        {
-                            continue;
-                        }
-
-                        bool secondary = (icon.m_Flags & IconFlags.SecondaryLocation) != 0;
-                        icons[new IconKey(owner, prefab, secondary)] = new Shown
-                        {
-                            Icon = entity,
-                            Priority = icon.m_Priority,
-                            Elsewhere = EntityManager.HasComponent<Target>(entity) || (icon.m_Flags & IconFlags.CustomLocation) != 0,
-                            Location = icon.m_Location
-                        };
-                    }
-                }
+                return;
             }
 
-            return icons;
+            _budget = FrameBudget.Start();
+            bool more = false;
+            try
+            {
+                more = _pass.MoveNext();
+            }
+            finally
+            {
+                if (!more)
+                {
+                    Stop();
+                }
+            }
+        }
+
+        private void Stop()
+        {
+            _pass?.Dispose();
+            _pass = null;
+            _comparing = false;
+        }
+
+        /// <summary>
+        ///     Adds the warning icons this owner has now, by owner and icon prefab.
+        /// </summary>
+        private void Read(Entity owner, Dictionary<IconKey, Shown> icons)
+        {
+            // it can be gone since the pass began
+            if (!EntityManager.HasBuffer<IconElement>(owner) || EntityManager.HasComponent<Deleted>(owner))
+            {
+                return;
+            }
+
+            DynamicBuffer<IconElement> elements = EntityManager.GetBuffer<IconElement>(owner, true);
+            for (int i = 0; i < elements.Length; i++)
+            {
+                Entity entity = elements[i].m_Icon;
+                if (!EntityManager.Exists(entity) || !EntityManager.HasComponent<Icon>(entity) ||
+                    !EntityManager.HasComponent<PrefabRef>(entity) || EntityManager.HasComponent<Temp>(entity) ||
+                    EntityManager.HasComponent<Deleted>(entity))
+                {
+                    continue;
+                }
+
+                Icon icon = EntityManager.GetComponentData<Icon>(entity);
+                Entity prefab = EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab;
+                if (icon.m_ClusterLayer != IconClusterLayer.Default || icon.m_Priority < IconPriority.Info ||
+                    !IsShared(prefab))
+                {
+                    continue;
+                }
+
+                bool secondary = (icon.m_Flags & IconFlags.SecondaryLocation) != 0;
+                bool hasTarget = EntityManager.HasComponent<Target>(entity);
+                icons[new IconKey(owner, prefab, secondary)] = new Shown
+                {
+                    Target = hasTarget ? EntityManager.GetComponentData<Target>(entity).m_Target : Entity.Null,
+                    Priority = icon.m_Priority,
+                    Elsewhere = hasTarget || (icon.m_Flags & IconFlags.CustomLocation) != 0,
+                    Location = icon.m_Location
+                };
+            }
         }
 
         /// <summary>
@@ -213,30 +264,54 @@ namespace CS2M.BaseGame.Systems
 
         // ---------- host ----------
 
-        private void Send(float now)
+        private IEnumerator<bool> Send(float now)
         {
             var current = new Dictionary<IconKey, KeyValuePair<AlertData, string>>();
-            foreach (KeyValuePair<IconKey, Shown> icon in Read())
+            var icons = new Dictionary<IconKey, Shown>();
+            using (NativeArray<Entity> owners = _owners.ToEntityArray(Allocator.Persistent))
             {
-                if (_sent != null && _sent.TryGetValue(icon.Key, out KeyValuePair<AlertData, string> known) &&
-                    known.Key.Priority == (byte)icon.Value.Priority)
+                for (int i = 0; i < owners.Length; i++)
                 {
-                    current[icon.Key] = known;
-                    continue;
-                }
-
-                NetRef owner = NetRefs.Describe(EntityManager, icon.Key.Owner, _prefabSystem);
-                string name = PrefabLookup.Name(_prefabSystem, icon.Key.Prefab);
-                if (owner.Kind != 0 && name != null)
-                {
-                    current[icon.Key] = new KeyValuePair<AlertData, string>(new AlertData
+                    if (_budget.Spent)
                     {
-                        Owner = owner, Priority = (byte)icon.Value.Priority, Secondary = icon.Key.Secondary,
-                        Location = icon.Value.Elsewhere ? NetRefs.F(icon.Value.Location) : null
-                    }, name);
+                        yield return true;
+                    }
+
+                    icons.Clear();
+                    Read(owners[i], icons);
+                    foreach (KeyValuePair<IconKey, Shown> icon in icons)
+                    {
+                        Describe(icon.Key, icon.Value, current);
+                    }
                 }
             }
 
+            SendChanges(now, current);
+        }
+
+        private void Describe(IconKey key, Shown icon, Dictionary<IconKey, KeyValuePair<AlertData, string>> current)
+        {
+            if (_sent != null && _sent.TryGetValue(key, out KeyValuePair<AlertData, string> known) &&
+                known.Key.Priority == (byte)icon.Priority)
+            {
+                current[key] = known;
+                return;
+            }
+
+            NetRef owner = NetRefs.Describe(EntityManager, key.Owner, _prefabSystem);
+            string name = PrefabLookup.Name(_prefabSystem, key.Prefab);
+            if (owner.Kind != 0 && name != null)
+            {
+                current[key] = new KeyValuePair<AlertData, string>(new AlertData
+                {
+                    Owner = owner, Priority = (byte)icon.Priority, Secondary = key.Secondary,
+                    Location = icon.Elsewhere ? NetRefs.F(icon.Location) : null
+                }, name);
+            }
+        }
+
+        private void SendChanges(float now, Dictionary<IconKey, KeyValuePair<AlertData, string>> current)
+        {
             if (now - _lastComplete >= CompleteInterval || _sent == null)
             {
                 _lastComplete = now;
@@ -297,8 +372,17 @@ namespace CS2M.BaseGame.Systems
 
         private Dictionary<string, Wanted> FromCity()
         {
+            var icons = new Dictionary<IconKey, Shown>();
+            using (NativeArray<Entity> owners = _owners.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity owner in owners)
+                {
+                    Read(owner, icons);
+                }
+            }
+
             var alerts = new Dictionary<string, Wanted>();
-            foreach (KeyValuePair<IconKey, Shown> icon in Read())
+            foreach (KeyValuePair<IconKey, Shown> icon in icons)
             {
                 NetRef owner = NetRefs.Describe(EntityManager, icon.Key.Owner, _prefabSystem);
                 string name = PrefabLookup.Name(_prefabSystem, icon.Key.Prefab);
@@ -378,9 +462,23 @@ namespace CS2M.BaseGame.Systems
             return $"{owner.Kind}|{place}|{icon}|{alert.Secondary}";
         }
 
-        private void Show()
+        private IEnumerator<bool> Show()
         {
-            Dictionary<IconKey, Shown> shown = Read();
+            var shown = new Dictionary<IconKey, Shown>();
+            using (NativeArray<Entity> owners = _owners.ToEntityArray(Allocator.Persistent))
+            {
+                for (int i = 0; i < owners.Length; i++)
+                {
+                    if (_budget.Spent)
+                    {
+                        yield return true;
+                    }
+
+                    Read(owners[i], shown);
+                }
+            }
+
+            _comparing = true;
             IconCommandBuffer commands = default;
             bool created = false;
             int changes = 0;
@@ -390,7 +488,14 @@ namespace CS2M.BaseGame.Systems
                 if (changes >= ChangesPerPass)
                 {
                     // the rest follows in the next pass, and only then is it known what doesn't belong
-                    return;
+                    yield break;
+                }
+
+                if (_budget.Spent)
+                {
+                    yield return true;
+                    // the commands of the last frame have been carried out
+                    created = false;
                 }
 
                 changes += wanted.Owner == Entity.Null ? 1 : 0;
@@ -435,7 +540,13 @@ namespace CS2M.BaseGame.Systems
 
                 if (changes++ >= ChangesPerPass)
                 {
-                    return;
+                    yield break;
+                }
+
+                if (_budget.Spent)
+                {
+                    yield return true;
+                    created = false;
                 }
 
                 if (!created)
@@ -444,10 +555,7 @@ namespace CS2M.BaseGame.Systems
                     created = true;
                 }
 
-                Entity target = EntityManager.HasComponent<Target>(icon.Value.Icon)
-                    ? EntityManager.GetComponentData<Target>(icon.Value.Icon).m_Target
-                    : Entity.Null;
-                commands.Remove(icon.Key.Owner, icon.Key.Prefab, target, icon.Key.Flags);
+                commands.Remove(icon.Key.Owner, icon.Key.Prefab, icon.Value.Target, icon.Key.Flags);
             }
         }
 
