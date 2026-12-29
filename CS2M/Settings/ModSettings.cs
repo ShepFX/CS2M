@@ -14,6 +14,7 @@ namespace CS2M.Settings
     [SettingsUIGroupOrder(GeneralSettings, KeyBindings, AdvancedSettings)]
     [SettingsUIShowGroupName(GeneralSettings, KeyBindings, AdvancedSettings)]
     [SettingsUIKeyboardAction(PingAction)]
+    [SettingsUIKeyboardAction(UndoAction)]
     public class ModSettings : ModSetting
     {
         private const string Section = "CS2M";
@@ -44,6 +45,15 @@ namespace CS2M.Settings
         [SettingsUISection(Section, KeyBindings)]
         [SettingsUIKeyboardBinding(BindingKeyboard.H, PingAction)]
         public ProxyBinding PingKey { get; set; }
+
+        /// <summary>
+        ///     Name of the input action behind <see cref="UndoKey" />.
+        /// </summary>
+        public const string UndoAction = "Undo";
+
+        [SettingsUISection(Section, KeyBindings)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.Z, UndoAction, ctrl: true)]
+        public ProxyBinding UndoKey { get; set; }
 
         [SettingsUISection(Section, AdvancedSettings)]
         [SettingsUITextInput]

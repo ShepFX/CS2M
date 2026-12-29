@@ -10,6 +10,7 @@ import {ResyncButton, ResyncStatus} from "./resync";
 import {NewJoinerPermissions} from "./permissions";
 import {DriftBadge, DriftNotice} from "./desync";
 import {FollowButton} from "./follow";
+import {UndoButton} from "./undo";
 import {BannedPlayers, DisconnectNotice, PlayerActions} from "./moderation";
 
 export interface Player {
@@ -84,6 +85,7 @@ export const MultiplayerHud = () => {
                 <ResyncButton host={players.some(p => p.me && p.n.endsWith(" (host)"))}/>
                 <button className={styles.hide} onClick={() => setVal("SetHudCollapsed", true)}>–</button>
             </div>
+            <UndoButton/>
             <DriftNotice/>
             <DisconnectNotice place="hud"/>
             <div className={styles.players}>

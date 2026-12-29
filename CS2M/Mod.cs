@@ -58,6 +58,7 @@ namespace CS2M
             Settings.RegisterInOptionsUI();
             Settings.RegisterKeyBindings();
             PingSystem.Key = Settings.GetAction(ModSettings.PingAction);
+            UndoSystem.Key = Settings.GetAction(ModSettings.UndoAction);
 
             // Load saved settings.
             AssetDatabase.global.LoadSettings(Name, Settings, new ModSettings(this));
@@ -106,6 +107,11 @@ namespace CS2M
             updateSystem.UpdateAt<GrownRemovalSystem>(SystemUpdatePhase.ModificationEnd);
             updateSystem.UpdateBefore<AlertSyncSystem, Game.Notifications.IconCommandSystem>(SystemUpdatePhase.ModificationEnd);
             updateSystem.UpdateBefore<ChargeCaptureSystem, ToolApplySystem>(SystemUpdatePhase.ApplyTool);
+            // This player's own actions, to undo them. Reads the results before the systems below forget the marks
+            updateSystem.UpdateAt<UndoStrokeSystem>(SystemUpdatePhase.PreTool);
+            updateSystem.UpdateBefore<UndoMarkerSystem, ApplyNetSystem>(SystemUpdatePhase.ApplyTool);
+            updateSystem.UpdateAfter<UndoCaptureSystem, ToolOutputBarrier>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<UndoSystem>(SystemUpdatePhase.UIUpdate);
             // Roads as applied: what the click created and removed, then the zoning of the new blocks
             updateSystem.UpdateBefore<NetApplyMarkerSystem, ApplyNetSystem>(SystemUpdatePhase.ApplyTool);
             updateSystem.UpdateAfter<NetDiffCaptureSystem, ToolOutputBarrier>(SystemUpdatePhase.ToolUpdate);

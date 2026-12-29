@@ -206,6 +206,19 @@ namespace CS2M.BaseGame.Systems
             SetMoney(ClampInt((long)GetMoney() - amount));
         }
 
+        /// <summary>
+        ///     Host: gives back what the host's own action cost (or takes back what it brought in).
+        /// </summary>
+        internal void Refund(long amount)
+        {
+            Entity city = _citySystem.City;
+            if (city != Entity.Null && EntityManager.HasComponent<PlayerMoney>(city) &&
+                !EntityManager.GetComponentData<PlayerMoney>(city).m_Unlimited)
+            {
+                SetMoney(ClampInt(GetMoney() + amount));
+            }
+        }
+
         private static int ClampInt(long value) =>
             (int)System.Math.Max(int.MinValue, System.Math.Min(int.MaxValue, value));
 

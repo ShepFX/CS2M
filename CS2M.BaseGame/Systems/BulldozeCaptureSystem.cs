@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using CS2M.API.Commands;
 using CS2M.BaseGame.Commands;
 using Game;
-using Game.Net;
 using Game.Prefabs;
 using Game.Tools;
 using Unity.Collections;
@@ -128,25 +127,7 @@ namespace CS2M.BaseGame.Systems
                         }
                     }
 
-                    // junctions left behind by a removed road need their geometry rebuilt
-                    foreach (Entity entity in deleted)
-                    {
-                        if (!EntityManager.HasComponent<Edge>(entity))
-                        {
-                            continue;
-                        }
-
-                        Edge edge = EntityManager.GetComponentData<Edge>(entity);
-                        foreach (Entity node in new[] { edge.m_Start, edge.m_End })
-                        {
-                            if (node != Entity.Null && EntityManager.Exists(node) && !deleted.Contains(node) &&
-                                !EntityManager.HasComponent<Game.Common.Updated>(node))
-                            {
-                                EntityManager.AddComponent<Game.Common.Updated>(node);
-                            }
-                        }
-                    }
-
+                    NetRefs.UpdateAround(EntityManager, deleted);
                     BaseGameLog.Info($"Bulldoze received: {removed} removed, {missing} not found here");
                 }
                 catch (System.Exception e)

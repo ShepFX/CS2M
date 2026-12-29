@@ -85,6 +85,13 @@ One player hosts and the others join. The host's game is the authority for the c
 - **Game speed.** Speed changes are shared. Opening a menu, starting to host or switching away from the game
   doesn't pause the session; the player shows as "in menu" or "away" instead. Someone who joins follows the
   host's speed, whether or not their own game is set to pause after loading.
+- **Undo.** **Ctrl+Z** or the Undo button in the HUD takes back your own last action, for everyone, and again for the
+  one before, up to 20. It covers roads and other networks, road upgrades, placing, bulldozing, zoning, districts and
+  areas; what one press or drag of the mouse did is undone together, and its cost is returned. Nobody else's work is
+  lost: when someone has changed, connected to or built on what would be undone, or something new stands where it would
+  come back, nothing happens and a message says why. Zoning is undone except where it has been built on or changed
+  since. Moving, replacing and rebuilding buildings, transport lines, terrain, water, and removed buildings with
+  upgrades or attached to another one can't be undone. An undo needs the same permissions as doing it by hand.
 - **Map pings.** The ping key (**H** by default) marks the spot under the mouse for everyone, with a ring and a pin in
   the player's colour and their name, for ten seconds. When it's out of view, a hint at the edge of the screen points
   to it, and clicking the hint moves the camera there. Each player has one ping at a time, at most one every 1.5 seconds.
@@ -101,6 +108,7 @@ In the game's options, under CS2M:
 - **Logging Level**: how much CS2M writes to its log.
 - **Back up the city before hosting**: on by default.
 - **Ping the map**: the key for map pings.
+- **Undo my last action**: the key for undo, **Ctrl+Z** by default.
 - **API Server** / **API Server Port** (advanced): the lobby server's UDP address. The default lobby is
   `relay.shep.rip` port `4242`. Saved settings that still point at the old `api.citiesskylinesmultiplayer.com` are
   moved to the default.
