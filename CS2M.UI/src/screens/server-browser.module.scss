@@ -507,6 +507,17 @@ $host: #d6ff3f;
     color: $fg;
 }
 
+// While waiting for the host's answer
+.cancelJoin {
+    align-self: flex-start;
+    margin-top: 8rem;
+    padding: 5rem 12rem;
+    border-radius: 6rem;
+    font-size: 12rem;
+    color: $fg;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
 // A status line that mixes a localized string and plain text on one row
 .statusLine {
     display: flex;

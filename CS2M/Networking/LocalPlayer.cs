@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using Colossal;
 using Colossal.PSI.Common;
+using Colossal.PSI.Environment;
 using CS2M.API.Commands;
 using CS2M.API.Networking;
 using CS2M.BaseGame;
@@ -263,6 +265,70 @@ namespace CS2M.Networking
             }
         }
 
+        // This install's key, read when it's first needed
+        private PlayerIdentity _identity;
+
+        private PlayerIdentity Identity
+        {
+            get
+            {
+                if (_identity == null)
+                {
+                    string path = Path.Combine(EnvPath.kUserDataPath, "ModsData", Mod.Name, "player.key");
+                    _identity = PlayerIdentity.LoadOrCreate(path, out string problem);
+                    if (problem != null)
+                    {
+                        Log.Warn($"This install's player key can't be kept ({problem}), so hosts will see a new player each time");
+                    }
+                }
+
+                return _identity;
+            }
+        }
+
+        /// <summary>
+        ///     Joiner: the code to compare with the host's while waiting to be let in, or "".
+        /// </summary>
+        public string JoinCode =>
+            PlayerType == PlayerType.CLIENT && PlayerStatus == PlayerStatus.WAITING_TO_JOIN ? _networkManager.Link?.Code ?? "" : "";
+
+        /// <summary>
+        ///     Host: shows a joiner that this is the session with the password they typed. Null without a password.
+        /// </summary>
+        public byte[] HostPasswordProof(SecureLink link)
+        {
+            byte[] key = _networkManager.PasswordKey;
+            return key != null ? PasswordProof.FromHost(key, link.Binding) : null;
+        }
+
+        /// <summary>
+        ///     Joiner: whether the host knows the password this player typed. If not, someone else may be answering in
+        ///     its place, so the join ends before their city is loaded. Always true without a password.
+        /// </summary>
+        public bool CheckHostPassword(byte[] proof)
+        {
+            SecureLink link = _networkManager?.Link;
+            byte[] key = _networkManager?.PasswordKey;
+            if (PlayerType != PlayerType.CLIENT || link == null)
+            {
+                return false;
+            }
+
+            if (key == null || PasswordProof.Matches(PasswordProof.FromHost(key, link.Binding), proof))
+            {
+                return true;
+            }
+
+            Log.Warn("The host doesn't know the password that was typed");
+            _uiSystem.SetJoinErrors("CS2M.UI.JoinError.HostPassword");
+            Inactive();
+            GiveUpReconnecting();
+            return false;
+        }
+
+        /// <summary>
+        ///     Called once the connection is encrypted: asks to join.
+        /// </summary>
         public bool ConnectionEstablished()
         {
             if (PlayerStatus != PlayerStatus.NAT_CONNECT &&
@@ -271,10 +337,14 @@ namespace CS2M.Networking
                 return false;
             }
 
+            SecureLink link = _networkManager.Link;
+            byte[] passwordKey = _networkManager.PasswordKey;
             SendToServer(new PreconditionsCheckCommand
             {
                 Username = Username,
-                Password = GetConnectionPassword(),
+                PasswordProof = passwordKey != null ? PasswordProof.FromJoiner(passwordKey, link.Binding) : null,
+                PlayerKey = Identity.PublicKey,
+                PlayerSignature = Identity.Sign(link.Binding),
                 ModVersion = VersionUtil.GetModVersion(),
                 GameVersion = VersionUtil.GetGameVersion(),
                 Mods = ModSupport.Instance.RequiredModsForSync,
@@ -369,17 +439,35 @@ namespace CS2M.Networking
             _uiSystem.SetJoinErrors(errors.ToArray());
         }
 
+        /// <summary>
+        ///     The host is asked whether to let us in.
+        /// </summary>
+        public void WaitingForHost()
+        {
+            if (PlayerType == PlayerType.CLIENT && PlayerStatus == PlayerStatus.CONNECTION_ESTABLISHED)
+            {
+                PlayerStatus = PlayerStatus.WAITING_TO_JOIN;
+            }
+        }
+
+        /// <summary>
+        ///     The "Cancel" button while waiting for that.
+        /// </summary>
+        public void CancelJoin()
+        {
+            if (PlayerType == PlayerType.CLIENT && PlayerStatus == PlayerStatus.WAITING_TO_JOIN)
+            {
+                Leave();
+            }
+        }
+
+        /// <summary>
+        ///     The host let us in.
+        /// </summary>
         public bool WaitingToJoin()
         {
-            if (PlayerStatus != PlayerStatus.CONNECTION_ESTABLISHED)
-            {
-                return false;
-            }
-
-            //TODO: Implement JoinRequest
-
-            PlayerStatus = PlayerStatus.WAITING_TO_JOIN;
-            return DownloadingMap(); //TODO: Switch to 'return true;', when JoinRequest implemented
+            WaitingForHost();
+            return DownloadingMap();
         }
 
         public bool DownloadingMap()
@@ -446,7 +534,8 @@ namespace CS2M.Networking
             }
 
             // The answer to our join request travels on another channel, so slices can overtake it
-            if (PlayerStatus != PlayerStatus.DOWNLOADING_MAP && PlayerStatus != PlayerStatus.CONNECTION_ESTABLISHED)
+            if (PlayerStatus != PlayerStatus.DOWNLOADING_MAP && PlayerStatus != PlayerStatus.CONNECTION_ESTABLISHED &&
+                PlayerStatus != PlayerStatus.WAITING_TO_JOIN)
             {
                 Log.Warn("Received a city, but not in downloading state");
                 return false;
@@ -618,11 +707,6 @@ namespace CS2M.Networking
         public void UpdatePlayerType(PlayerType playerType)
         {
             PlayerType = playerType;
-        }
-
-        public string GetConnectionPassword()
-        {
-            return _networkManager.GetConnectionPassword();
         }
 
         public void SendToAll(CommandBase message)

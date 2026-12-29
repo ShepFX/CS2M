@@ -107,13 +107,13 @@ namespace CS2M.Networking
         public const int ChannelsCount = 4;
 
         /// <summary>
-        ///     ReliableOrdered channel for the join handshake. The city itself goes over the ReliableUnordered
+        ///     ReliableOrdered channel for the host's answers to a join. The city itself goes over the ReliableUnordered
         ///     channels (see WorldUpload).
         /// </summary>
         public const byte JoinChannel = 1;
 
         /// <summary>
-        ///     ReliableOrdered channel for everything else (world edits).
+        ///     ReliableOrdered channel for everything else (world edits), and for setting up the encryption before that.
         /// </summary>
         public const byte EditChannel = 0;
 
@@ -172,7 +172,8 @@ namespace CS2M.Networking
                 method = DeliveryMethod.ReliableUnordered;
                 channel = 0;
             }
-            else if (type == typeof(PreconditionsSuccessCommand) || type == typeof(PreconditionsErrorCommand))
+            else if (type == typeof(PreconditionsSuccessCommand) || type == typeof(PreconditionsErrorCommand) ||
+                     type == typeof(JoinWaitingCommand))
             {
                 method = DeliveryMethod.ReliableOrdered;
                 channel = JoinChannel;

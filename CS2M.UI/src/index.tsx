@@ -7,6 +7,7 @@ import {CursorLabels} from "./screens/cursors";
 import {PermissionNotice} from "./screens/permissions";
 import {Pings} from "./screens/pings";
 import {UndoNotice} from "./screens/undo";
+import {JoinRequests} from "./screens/join-requests";
 import {ReconnectStatus} from "./screens/reconnect";
 import {MultiplayerHud} from "./screens/hud";
 import {FollowBanner} from "./screens/follow";
@@ -24,6 +25,7 @@ const register: ModRegistrar = (moduleRegistry) => {
     moduleRegistry.append('Game', ReconnectStatus);
     moduleRegistry.append('Game', PermissionNotice);
     moduleRegistry.append('Game', UndoNotice);
+    moduleRegistry.append('Game', JoinRequests);
     // The HUD shows the chat, so the old chat button (ChatIcon) is no longer added
     moduleRegistry.append('Game', MultiplayerHud);
     moduleRegistry.append('Game', FollowBanner);

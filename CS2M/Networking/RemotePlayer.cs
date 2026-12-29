@@ -7,18 +7,15 @@ namespace CS2M.Networking
     {
         public NetPeer NetPeer { get; }
 
-        public RemotePlayer(NetPeer peer, string username, PlayerType playerType) : base()
+        /// <summary>
+        ///     Which install this player joined from (<see cref="PlayerIdentity" />). Never shown, logged or sent on.
+        /// </summary>
+        public string Identity { get; }
+
+        public RemotePlayer(NetPeer peer, string username, string identity, PlayerType playerType) : base()
         {
             NetPeer = peer;
-            Username = username;
-            PlayerType = playerType;
-            PlayerStatusChangedEvent += PlayerStatusChanged;
-            PlayerTypeChangedEvent += PlayerTypeChanged;
-        }
-
-        public RemotePlayer(string username, PlayerType playerType) : base()
-        {
-            NetPeer = null;
+            Identity = identity;
             Username = username;
             PlayerType = playerType;
             PlayerStatusChangedEvent += PlayerStatusChanged;

@@ -18,6 +18,7 @@ export const downloadDone = bindValue<number>(mod.id, 'DownloadDone');
 export const downloadRemaining = bindValue<number>(mod.id, 'DownloadRemaining');
 export const downloadSpeed = bindValue<number>(mod.id, 'DownloadSpeed');
 export const joinErrorMessage = bindValue<Array<string>>(mod.id, 'JoinErrorMessage');
+export const joinCode = bindValue<string>(mod.id, 'JoinCode', '');
 export const joinPassword = bindValue<string>(mod.id, 'JoinPassword', '');
 
 export function hideJoinGame() {
@@ -134,12 +135,23 @@ export const JoinStatus = () => {
     const dlDone = useValue(downloadDone);
     const dlRemaining = useValue(downloadRemaining);
     const dlSpeed = useValue(downloadSpeed);
+    const code = useValue(joinCode);
 
     if (status == "INACTIVE") {
         return null;
     }
 
     const statusStr = <LocalizedString id={"CS2M.UI.JoinStatus[" + status + "]"}/>;
+    if (status == "WAITING_TO_JOIN") {
+        return (
+            <div className={styles.status}>
+                <div className={styles.statusLine}>{statusStr}</div>
+                {code && <div className={styles.muted}><LocalizedString id={"CS2M.UI.JoinRequest.YourCode"} args={{CODE: code}}/></div>}
+                <button className={styles.cancelJoin} onClick={() => trigger(mod.id, "CancelJoin")}><LocalizedString id={"CS2M.UI.Moderation.Cancel"}/></button>
+            </div>
+        );
+    }
+
     if (status != "DOWNLOADING_MAP") {
         return <div className={styles.status}>{statusStr}</div>;
     }
