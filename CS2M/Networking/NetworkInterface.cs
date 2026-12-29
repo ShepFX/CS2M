@@ -11,6 +11,7 @@ using CS2M.Commands;
 using CS2M.Commands.ApiServer;
 using CS2M.Commands.Data.Internal;
 using CS2M.Helpers;
+using CS2M.Util;
 using LiteNetLib;
 using Unity.Entities;
 
@@ -84,7 +85,7 @@ namespace CS2M.Networking
         {
             SendToClient(player, new PermissionsCommand
             {
-                Allowed = (int)Permissions.Get(player.Username), Refused = (int)refused
+                Allowed = (int)Permissions.Get(player.Identity), Refused = (int)refused
             });
         }
 
@@ -99,25 +100,39 @@ namespace CS2M.Networking
                 return;
             }
 
-            Permission before = Permissions.Get(player.Username);
-            Permissions.Set(player.Username, allowed ? before | permission : before & ~permission);
+            Permission before = Permissions.Get(player.Identity);
+            Permissions.Set(player.Identity, allowed ? before | permission : before & ~permission);
             SendPermissions(player);
             Log.Info($"Player {playerId} may {(allowed ? "now" : "no longer")}: {permission}");
         }
 
-        // Banned addresses stay on the host's PC (saved in its mod settings) and are never sent anywhere
-        private readonly HashSet<string> _bannedAddresses = new();
-        private bool _bansLoaded;
+        private BanList _bans;
 
-        public bool IsBanned(System.Net.IPAddress address)
+        /// <summary>
+        ///     Host: who may not join, as saved in its mod settings.
+        /// </summary>
+        public BanList Bans
         {
-            LoadBans();
-            return address != null && _bannedAddresses.Contains(address.ToString());
+            get
+            {
+                if (_bans == null)
+                {
+                    if (Mod.Instance?.Settings == null)
+                    {
+                        return new BanList();
+                    }
+
+                    _bans = new BanList();
+                    _bans.Load(Mod.Instance.Settings.BannedAddresses);
+                }
+
+                return _bans;
+            }
         }
 
         /// <summary>
         ///     Host only: disconnects a player (by the id the host stamps on their messages), optionally banning
-        ///     their address so they can't rejoin. Returns the player's name, or null if not found.
+        ///     them so they can't rejoin. Returns the player's name, or null if not found.
         /// </summary>
         public string Kick(int playerId, bool ban)
         {
@@ -133,11 +148,11 @@ namespace CS2M.Networking
                 return null;
             }
 
+            // They need the host's yes to come back
+            _letIn.Remove(player.Identity);
             if (ban)
             {
-                LoadBans();
-                _bannedAddresses.Add(player.NetPeer.Address.ToString());
-                SaveBans();
+                Ban(player.Identity, player.NetPeer);
             }
 
             NetworkManager.Disconnect(player.NetPeer, ban ? "You were banned by the host" : "You were kicked by the host");
@@ -145,33 +160,18 @@ namespace CS2M.Networking
             return player.Username;
         }
 
-        public int BanCount
+        private void Ban(string identity, NetPeer peer)
         {
-            get
-            {
-                LoadBans();
-                return _bannedAddresses.Count;
-            }
-        }
-
-        public void ClearBans()
-        {
-            _bannedAddresses.Clear();
+            Bans.Add(identity, peer.Address.ToString());
             SaveBans();
         }
 
-        private void LoadBans()
-        {
-            if (_bansLoaded || Mod.Instance?.Settings == null)
-            {
-                return;
-            }
+        public int BanCount => Bans.Count;
 
-            _bansLoaded = true;
-            foreach (string address in (Mod.Instance.Settings.BannedAddresses ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                _bannedAddresses.Add(address);
-            }
+        public void ClearBans()
+        {
+            Bans.Clear();
+            SaveBans();
         }
 
         private void SaveBans()
@@ -181,8 +181,127 @@ namespace CS2M.Networking
                 return;
             }
 
-            Mod.Instance.Settings.BannedAddresses = string.Join(";", _bannedAddresses);
+            Mod.Instance.Settings.BannedAddresses = Bans.Save();
             Mod.Instance.Settings.ApplyAndSave();
+        }
+
+        // Host: players waiting to be let in, oldest first. More than this at once isn't a group of friends.
+        private const int MaxJoinRequests = 8;
+        private readonly List<JoinRequest> _joinRequests = new();
+        private int _nextJoinRequest = 1;
+
+        // Host: installs that were let in since the game started, so a lost connection doesn't need another yes
+        private readonly HashSet<string> _letIn = new();
+
+        public IReadOnlyList<JoinRequest> JoinRequests => _joinRequests;
+
+        public bool WasLetIn(string identity) => _letIn.Contains(identity);
+
+        /// <summary>
+        ///     Host: how often each player may join. Kept when the server restarts.
+        /// </summary>
+        public readonly JoinLimiter JoinLimiter = new();
+
+        /// <summary>
+        ///     Host: a connection passed the join check. Lets them in, or asks the host first when that is on and
+        ///     they weren't let in before.
+        /// </summary>
+        public void PlayerWantsToJoin(NetPeer peer, PeerState state, string username, string identity)
+        {
+            state.Identity = identity;
+            if (!(Mod.Instance?.Settings?.ApproveJoiners ?? true) || WasLetIn(identity))
+            {
+                LetIn(peer, state, username);
+                return;
+            }
+
+            // An earlier try of theirs that is still open
+            foreach (JoinRequest old in _joinRequests.Where(r => r.State.Identity == identity).ToList())
+            {
+                CloseRequest(old, NetworkManager.HostBusy);
+            }
+
+            if (_joinRequests.Count >= MaxJoinRequests)
+            {
+                NetworkManager.Disconnect(peer, NetworkManager.HostBusy);
+                return;
+            }
+
+            state.Request = new JoinRequest(_nextJoinRequest++, peer, state, username);
+            _joinRequests.Add(state.Request);
+            Log.Info($"'{username}' waits to be let in");
+            Chat.Instance?.PrintGameMessage("CS2M.UI.JoinRequest.Chat".Translate(username));
+            LocalPlayer.SendToClient(peer, new JoinWaitingCommand());
+        }
+
+        /// <summary>
+        ///     Host: answers a player who waits to be let in.
+        /// </summary>
+        public void AnswerJoinRequest(int requestId, JoinAnswer answer)
+        {
+            JoinRequest request = _joinRequests.FirstOrDefault(r => r.Id == requestId);
+            if (request == null || LocalPlayer.PlayerType != PlayerType.SERVER)
+            {
+                return;
+            }
+
+            if (answer != JoinAnswer.Allow)
+            {
+                JoinLimiter.Refuse(request.State.Identity, request.State.Address);
+                if (answer == JoinAnswer.Ban)
+                {
+                    Ban(request.State.Identity, request.Peer);
+                }
+
+                CloseRequest(request, answer == JoinAnswer.Ban ? NetworkManager.Banned : NetworkManager.Refused);
+                return;
+            }
+
+            _letIn.Add(request.State.Identity);
+            ForgetJoinRequest(request.State);
+            // Someone else may have taken the name or the last place meanwhile
+            int maxPlayers = ApiServer.GetMaxPlayers();
+            if (maxPlayers > 0 && ConnectedPlayerCount >= maxPlayers)
+            {
+                NetworkManager.Disconnect(request.Peer, NetworkManager.SessionFull);
+            }
+            else if (IsUsernameTaken(request.Username))
+            {
+                NetworkManager.Disconnect(request.Peer, "Your username is already in use");
+            }
+            else
+            {
+                LetIn(request.Peer, request.State, request.Username);
+            }
+        }
+
+        /// <summary>
+        ///     Host: a waiting player is gone, or no longer waits.
+        /// </summary>
+        public void ForgetJoinRequest(PeerState state)
+        {
+            if (state?.Request != null)
+            {
+                _joinRequests.Remove(state.Request);
+                state.Request = null;
+            }
+        }
+
+        private void CloseRequest(JoinRequest request, string reason)
+        {
+            ForgetJoinRequest(request.State);
+            NetworkManager.Disconnect(request.Peer, reason);
+        }
+
+        private void LetIn(NetPeer peer, PeerState state, string username)
+        {
+            LocalPlayer.SendToClient(peer, new PreconditionsSuccessCommand
+            {
+                Content = HostContent.Collect(), PasswordProof = LocalPlayer.HostPasswordProof(state.Link)
+            });
+
+            // Add the new player as a connected player (sends the city)
+            RegisterPlayer(peer, state, username);
         }
 
         // Joiner: seconds between two resync requests
@@ -198,6 +317,12 @@ namespace CS2M.Networking
         // Players the current save is being sent to
         private readonly HashSet<RemotePlayer> _sendingTo = new();
         private bool _sendingWorld;
+
+        // Host: every save freezes its game for a moment. After a few in a row, players who join wait for the next one
+        // and get the same city. What the host asks for itself doesn't wait.
+        private readonly TokenBucket _saves = new(4, 1 / 30.0);
+        private bool _saveNow;
+
         // Cities on their way to a player, topped up every frame
         private readonly Dictionary<RemotePlayer, WorldUpload> _uploads = new();
         private int _lastTransfer;
@@ -226,6 +351,7 @@ namespace CS2M.Networking
         public void OnUpdate()
         {
             LocalPlayer.OnUpdate();
+            StartSendingWorld();
             PumpUploads();
         }
 
@@ -357,12 +483,14 @@ namespace CS2M.Networking
         {
             PlayerListConnected.RemoveAll(p => p is RemotePlayer);
             PlayerListJoined.RemoveAll(p => p is RemotePlayer);
+            _joinRequests.Clear();
             _worldQueue.Clear();
+            _saveNow = false;
             _uploads.Clear();
         }
 
         /// <summary>
-        ///     Host: a connection passed the join check. Gives it the next player id and sends it the city, once.
+        ///     Host: a player was let in. Gives them the next player id and sends them the city, once.
         /// </summary>
         public RemotePlayer RegisterPlayer(NetPeer peer, PeerState state, string username)
         {
@@ -371,7 +499,7 @@ namespace CS2M.Networking
                 return state.Player;
             }
 
-            var player = new RemotePlayer(peer, username, PlayerType.CLIENT) { PlayerId = _nextPlayerId++ };
+            var player = new RemotePlayer(peer, username, state.Identity, PlayerType.CLIENT) { PlayerId = _nextPlayerId++ };
             state.Player = player;
             Log.Debug($"RemotePlayer '{player.Username}' ({player.PlayerId}) connected.");
             PlayerListConnected.Add(player);
@@ -412,6 +540,7 @@ namespace CS2M.Networking
 
                 Log.Info($"Resync: sending the city to {players.Count} player(s) again");
                 Chat.Instance?.PrintGameMessage("Resync: sending the city to everyone again.");
+                _saveNow = true;
                 SendWorld(players);
             }
             else if (LocalPlayer.PlayerType == PlayerType.CLIENT)
@@ -468,7 +597,8 @@ namespace CS2M.Networking
 
         /// <summary>
         ///     Saves the city once and sends it to the given players. Requests that arrive while a save is
-        ///     running wait for it to finish and are sent together afterwards, so two saves never overlap.
+        ///     running, or too soon after the last few, wait and are sent together afterwards, so two saves never
+        ///     overlap and don't follow each other without end.
         /// </summary>
         private void SendWorld(List<RemotePlayer> players)
         {
@@ -480,45 +610,51 @@ namespace CS2M.Networking
                 }
             }
 
-            if (_sendingWorld)
+            StartSendingWorld();
+        }
+
+        private void StartSendingWorld()
+        {
+            if (_sendingWorld || _worldQueue.Count == 0 || (!_saves.TryTake() && !_saveNow))
             {
                 return;
             }
 
+            _saveNow = false;
             _sendingWorld = true;
             TaskManager.instance.EnqueueTask("LoadMap", async () =>
             {
                 try
                 {
-                    while (_worldQueue.Count > 0)
+                    // Players who join from here on get the next save
+                    List<RemotePlayer> batch = _worldQueue.Where(IsConnected).ToList();
+                    _worldQueue.Clear();
+                    _sendingTo.Clear();
+                    _sendingTo.UnionWith(batch);
+                    if (batch.Count == 0)
                     {
-                        List<RemotePlayer> batch = _worldQueue.Where(IsConnected).ToList();
-                        _worldQueue.Clear();
-                        _sendingTo.Clear();
-                        _sendingTo.UnionWith(batch);
-                        if (batch.Count == 0)
+                        return;
+                    }
+
+                    // Get max packet size from MTU discovery (the smallest, as every player gets the same slices)
+                    int maxPacketSize = batch.Min(p => p.NetPeer.GetMaxSinglePacketSize(DeliveryMethod.ReliableOrdered));
+                    maxPacketSize -= 35; // Maximum packet overhead as computed and tested in `PacketSizeOverhead` unit test
+                    maxPacketSize -= SecureLink.Overhead;
+
+                    SaveLoadHelper saveLoadHelper =
+                        World.DefaultGameObjectInjectionWorld.GetOrCreateSystemManaged<SaveLoadHelper>();
+                    SlicedPacketStream stream = await saveLoadHelper.SaveGame(maxPacketSize);
+
+                    int transfer = ++_lastTransfer;
+                    Log.Debug($"Sending world with size of {stream.Length} bytes to {batch.Count} player(s). Slice size: {maxPacketSize}");
+                    foreach (RemotePlayer player in batch)
+                    {
+                        // Replaces an older city that is still being sent
+                        if (IsConnected(player) && player.NetPeer.Tag is PeerState { Link: { } link })
                         {
-                            break;
-                        }
-
-                        // Get max packet size from MTU discovery (the smallest, as every player gets the same slices)
-                        int maxPacketSize = batch.Min(p => p.NetPeer.GetMaxSinglePacketSize(DeliveryMethod.ReliableOrdered));
-                        maxPacketSize -= 35; // Maximum packet overhead as computed and tested in `PacketSizeOverhead` unit test
-
-                        SaveLoadHelper saveLoadHelper =
-                            World.DefaultGameObjectInjectionWorld.GetOrCreateSystemManaged<SaveLoadHelper>();
-                        SlicedPacketStream stream = await saveLoadHelper.SaveGame(maxPacketSize);
-
-                        int transfer = ++_lastTransfer;
-                        Log.Debug($"Sending world with size of {stream.Length} bytes to {batch.Count} player(s). Slice size: {maxPacketSize}");
-                        foreach (RemotePlayer player in batch)
-                        {
-                            // Replaces an older city that is still being sent
-                            if (IsConnected(player))
-                            {
-                                _uploads[player] = new WorldUpload(player.NetPeer, stream.GetSlices(), (int)stream.Length,
-                                    transfer, CommandInternal.Instance.Serialize);
-                            }
+                            _uploads[player] = new WorldUpload(player.NetPeer, stream.GetSlices(), (int)stream.Length, transfer,
+                                (slice, lane) => link.Seal(CommandInternal.Instance.Serialize(slice),
+                                    NetworkManager.StreamOf(DeliveryMethod.ReliableUnordered, lane)));
                         }
                     }
                 }

@@ -45,8 +45,24 @@ One player hosts and the others join. The host's game is the authority for the c
 
 - **Joining.** A joiner connects to the host (directly by IP address and port, or through NAT hole punching via
   the lobby server), passes the host's checks (game and CS2M version, DLCs, mods, username, password, player
-  limit) and downloads the host's city. A **Resync** button in the HUD downloads it again; on the host it sends
+  limit), waits for the host to let them in, and downloads the host's city. A **Resync** button in the HUD downloads it again; on the host it sends
   the city to every joiner again.
+- **Letting players in.** When someone new wants to join, the host gets a prompt with their name: **Let in**, **Refuse**
+  or **Ban**. They get nothing of the city, the chat or the player list before that. Who was let in can come back without
+  asking until the host closes the game or kicks them. Both sides see the same short code, so the host can ask for it
+  (in a voice chat, say) to be sure who is there. Without an answer the request ends after three minutes. It can be
+  turned off in the host screen, the HUD or the options.
+- **Who a player is.** Each install makes its own key the first time it joins, and proves to the host that it has it. The
+  host's permissions and bans go by that key instead of the name; a ban also covers the address the player had. The key
+  is in `ModsData/CS2M/player.key` in the game's user folder. Deleting it makes the player a new one to every host.
+- **Join limit.** Every join makes the host's game save the whole city, so a player can join four times in a row and
+  then once a minute (eight times and every 30 seconds for all players at one address). When many players join at once,
+  the host saves for the first few and then at most every 30 seconds, and whoever waits gets the same save.
+- **Encryption.** Everything between host and joiner is encrypted, the city included: X25519 keys that are new for every
+  connection and ChaCha20-Poly1305 (`CS2M/Networking/SecureLink.cs`). The password itself is never sent. Each side only
+  proves that it knows it, so a joiner who typed a password doesn't join a host that doesn't know it. Without a
+  password, comparing the code is what rules out somebody in between. What the lobby server gets (the session list,
+  NAT introductions) isn't encrypted.
 - **Backup.** Before the server starts, the host's game saves a copy of the city as
   `<city> - CS2M backup <date and time>`, listed with the other saves. The five newest per city are kept. A backup the
   player saved over is theirs and is never deleted. If the save fails, hosting starts anyway and the host is told.
@@ -71,8 +87,8 @@ One player hosts and the others join. The host's game is the authority for the c
 - **Permissions.** Everyone may do everything unless the host changes it. **⋯** then **Permissions** on a player's row
   in the HUD turns off building, bulldozing, terrain, money (taxes, budgets, loans), managing (policies, building
   settings, names, colours, map tiles, development tree) or game speed for that player, at any time. **New joiners may**
-  sets what players get who join for the first time, and is remembered. What a player may do is kept by name until the
-  host closes the game. The joiner's game stops a forbidden change with a short message before it happens, and the host
+  sets what players get who join for the first time, and is remembered. What a player may do is kept until the host
+  closes the game, also when they come back under another name. The joiner's game stops a forbidden change with a short message before it happens, and the host
   refuses it as well.
 - **Fires and disasters.** The host decides what catches fire, how it burns and spreads, what storms, tornadoes and
   tsunamis do, and what collapses. Joiners see the same fires, damage and ruins, and the same disasters in the same
@@ -85,6 +101,13 @@ One player hosts and the others join. The host's game is the authority for the c
 - **Game speed.** Speed changes are shared. Opening a menu, starting to host or switching away from the game
   doesn't pause the session; the player shows as "in menu" or "away" instead. Someone who joins follows the
   host's speed, whether or not their own game is set to pause after loading.
+- **Undo.** **Ctrl+Z** or the Undo button in the HUD takes back your own last action, for everyone, and again for the
+  one before, up to 20. It covers roads and other networks, road upgrades, placing, bulldozing, zoning, districts and
+  areas; what one press or drag of the mouse did is undone together, and its cost is returned. Nobody else's work is
+  lost: when someone has changed, connected to or built on what would be undone, or something new stands where it would
+  come back, nothing happens and a message says why. Zoning is undone except where it has been built on or changed
+  since. Moving, replacing and rebuilding buildings, transport lines, terrain, water, and removed buildings with
+  upgrades or attached to another one can't be undone. An undo needs the same permissions as doing it by hand.
 - **Map pings.** The ping key (**H** by default) marks the spot under the mouse for everyone, with a ring and a pin in
   the player's colour and their name, for ten seconds. When it's out of view, a hint at the edge of the screen points
   to it, and clicking the hint moves the camera there. Each player has one ping at a time, at most one every 1.5 seconds.
@@ -100,7 +123,9 @@ In the game's options, under CS2M:
 
 - **Logging Level**: how much CS2M writes to its log.
 - **Back up the city before hosting**: on by default.
+- **Ask before a player joins**: on by default.
 - **Ping the map**: the key for map pings.
+- **Undo my last action**: the key for undo, **Ctrl+Z** by default.
 - **API Server** / **API Server Port** (advanced): the lobby server's UDP address. The default lobby is
   `relay.shep.rip` port `4242`. Saved settings that still point at the old `api.citiesskylinesmultiplayer.com` are
   moved to the default.
@@ -110,7 +135,7 @@ Stored in the mod's settings file but not shown in the options:
 - `LobbyUrl`: the lobby server's HTTP address for the server browser list; the default lobby's is
   `https://cs2.shep.rip`.
 - The last used join address and port, host port and username; whether the HUD is collapsed; the host's player
-  limit; what new joiners may not do; the recently joined sessions; and the addresses the host has banned (these stay on the host's PC).
+  limit; what new joiners may not do; the recently joined sessions; and the players the host has banned, by key and address (these stay on the host's PC).
 
 The host screen has the port, username, an optional password (kept for this game run only) and a player limit
 (the host included; empty for no limit). The join screen lists the lobby's sessions in a **Browse** tab and a
@@ -235,3 +260,6 @@ A full list of contributors can be found [here](https://github.com/CitiesSkyline
 ## License
 
 This mod and its source code is licensed under the MIT license.
+
+The encryption uses [Bouncy Castle](https://www.bouncycastle.org/csharp/), copyright (c) 2000-2025 The Legion of the
+Bouncy Castle Inc., under its MIT style [license](https://www.bouncycastle.org/licence.html).

@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Colossal.IO.AssetDatabase;
 using Colossal.PSI.Common;
+using CS2M.Util;
 using Game.Modding;
 using Game.SceneFlow;
 
@@ -112,7 +113,8 @@ namespace CS2M.Mods
         {
             var mods = new List<EnabledMod>();
             var ids = new HashSet<string>(StringComparer.Ordinal);
-            string ownPlatformId = null;
+            // Two when a copy in the local Mods folder is used next to a subscribed one
+            var ownPlatformIds = new HashSet<string>(StringComparer.Ordinal);
 
             ModManager modManager = GameManager.instance?.modManager;
             if (modManager != null)
@@ -136,15 +138,15 @@ namespace CS2M.Mods
                             // No meta for this asset: listed by its assembly name
                         }
 
-                        if (info.instances.Any(instance => instance?.GetType() == typeof(Mod)))
+                        // By name as well: a second copy of CS2M is loaded without an instance of our Mod class
+                        if (info.instances.Any(instance => instance?.GetType() == typeof(Mod)) ||
+                            CompatRules.IsCs2m(meta.platformID, info.asset.name))
                         {
-                            ownPlatformId = meta.platformID;
-                            continue;
-                        }
+                            if (!string.IsNullOrEmpty(meta.platformID))
+                            {
+                                ownPlatformIds.Add(meta.platformID);
+                            }
 
-                        // CS2M ships CS2M.API and CS2M.BaseGame next to CS2M.dll; they are part of it, not mods
-                        if (info.asset.name == "CS2M.API" || info.asset.name == "CS2M.BaseGame")
-                        {
                             continue;
                         }
 
@@ -175,7 +177,8 @@ namespace CS2M.Mods
 
             foreach (Colossal.PSI.Common.Mod pdx in playset)
             {
-                if (string.IsNullOrEmpty(pdx.id) || pdx.id == ownPlatformId || IsCs2mDependency(pdx.id))
+                if (string.IsNullOrEmpty(pdx.id) || ownPlatformIds.Contains(pdx.id) ||
+                    CompatRules.IsCs2m(pdx.id, null) || IsCs2mDependency(pdx.id))
                 {
                     continue;
                 }

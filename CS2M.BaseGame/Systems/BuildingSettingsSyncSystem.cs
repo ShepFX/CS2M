@@ -154,6 +154,7 @@ namespace CS2M.BaseGame.Systems
             }
 
             var targets = new List<NetRef>();
+            var removed = new List<Entity>();
             using (NativeArray<Entity> entities = _deletedObjects.ToEntityArray(Allocator.Temp))
             {
                 foreach (Entity entity in entities)
@@ -178,6 +179,7 @@ namespace CS2M.BaseGame.Systems
                     if (target.Kind == 3)
                     {
                         targets.Add(target);
+                        removed.Add(entity);
                     }
                 }
             }
@@ -185,6 +187,7 @@ namespace CS2M.BaseGame.Systems
             if (targets.Count > 0)
             {
                 Command.SendToAll(new BulldozeCommand { Targets = targets.ToArray() });
+                World.GetOrCreateSystemManaged<UndoCaptureSystem>().AddPanelDelete(removed);
                 BaseGameLog.Info($"Info panel delete sent: {string.Join(", ", targets.ConvertAll(t => t.Prefab))}");
             }
         }

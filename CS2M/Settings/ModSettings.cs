@@ -14,6 +14,7 @@ namespace CS2M.Settings
     [SettingsUIGroupOrder(GeneralSettings, KeyBindings, AdvancedSettings)]
     [SettingsUIShowGroupName(GeneralSettings, KeyBindings, AdvancedSettings)]
     [SettingsUIKeyboardAction(PingAction)]
+    [SettingsUIKeyboardAction(UndoAction)]
     public class ModSettings : ModSetting
     {
         private const string Section = "CS2M";
@@ -36,6 +37,10 @@ namespace CS2M.Settings
         [SettingsUISection(Section, GeneralSettings)]
         public bool BackupOnHost { get; set; }
 
+        // Ask the host before a new player gets the city (see UI/JoinRequestsUISystem.cs)
+        [SettingsUISection(Section, GeneralSettings)]
+        public bool ApproveJoiners { get; set; }
+
         /// <summary>
         ///     Name of the input action behind <see cref="PingKey" />.
         /// </summary>
@@ -44,6 +49,15 @@ namespace CS2M.Settings
         [SettingsUISection(Section, KeyBindings)]
         [SettingsUIKeyboardBinding(BindingKeyboard.H, PingAction)]
         public ProxyBinding PingKey { get; set; }
+
+        /// <summary>
+        ///     Name of the input action behind <see cref="UndoKey" />.
+        /// </summary>
+        public const string UndoAction = "Undo";
+
+        [SettingsUISection(Section, KeyBindings)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.Z, UndoAction, ctrl: true)]
+        public ProxyBinding UndoKey { get; set; }
 
         [SettingsUISection(Section, AdvancedSettings)]
         [SettingsUITextInput]
@@ -73,7 +87,7 @@ namespace CS2M.Settings
         [SettingsUIHidden]
         public bool HudCollapsed { get; set; }
 
-        // Addresses the host has banned, ';'-separated. Stays on this PC.
+        // Players the host has banned, by install and address (see Networking/BanList.cs). Stays on this PC.
         [SettingsUIHidden]
         public string BannedAddresses { get; set; }
 
@@ -98,6 +112,7 @@ namespace CS2M.Settings
         {
             LoggingLevel = Level.Info.severity;
             BackupOnHost = true;
+            ApproveJoiners = true;
             ApiServer = DefaultApiServer;
             ApiServerPort = DefaultApiServerPort;
             LobbyUrl = DefaultLobbyUrl;

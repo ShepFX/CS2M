@@ -48,6 +48,16 @@ namespace CS2M.Util
         }
 
         /// <summary>
+        ///     Whether a mod is CS2M itself: its Paradox Mods page, or one of its own assemblies. Its version is
+        ///     compared on its own, so it is never listed as a mod the other side needs, however it was installed.
+        /// </summary>
+        public static bool IsCs2m(string platformId, string assemblyName)
+        {
+            return platformId == "164823" || assemblyName == "CS2M" || assemblyName == "CS2M.API" ||
+                   assemblyName == "CS2M.BaseGame";
+        }
+
+        /// <summary>
         ///     Whether a DLC only adds a radio station: only its owner hears it, so players may differ on it.
         /// </summary>
         public static bool IsMusicPack(string internalName)

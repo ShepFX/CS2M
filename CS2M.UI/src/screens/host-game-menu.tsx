@@ -6,6 +6,7 @@ import {useLocalization} from "cs2/l10n";
 import {InputField} from "../util/input-field";
 import {setVal} from "../api";
 import {BannedPlayers} from "./moderation";
+import {ApproveJoiners} from "./join-requests";
 
 export const hostMenuVisible = bindValue<boolean>(mod.id, 'HostMenuVisible');
 export const modSupport = bindValue<Array<any>>(mod.id, 'modSupport');
@@ -77,6 +78,7 @@ export const HostGameSettings = () => {
                 </div>
                 <div className={GameOptionsCSS.infoColumn}>
                     {translate("CS2M.UI.MaxPlayersHint")}
+                    <ApproveJoiners/>
                     <BannedPlayers/>
                 </div>
             </div>

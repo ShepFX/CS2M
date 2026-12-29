@@ -228,14 +228,27 @@ namespace CS2M.BaseGame.Systems
         }
 
         /// <summary>
-        ///     Sends the zoning of the blocks along a segment, through its SubBlock buffer, not every block in the
-        ///     city. Those already in <paramref name="sent" /> are left out, and the others added.
+        ///     Sends the zoning of the blocks along a segment. Those already in <paramref name="sent" /> are left
+        ///     out, and the others added.
         /// </summary>
         internal void SendZoning(Entity edge, HashSet<Entity> sent)
         {
+            foreach (ZoneCellsCommand command in DescribeZoning(edge, sent))
+            {
+                Command.SendToAll(command);
+            }
+        }
+
+        /// <summary>
+        ///     The zoned cells of the blocks along a segment, found through its SubBlock buffer, not among every
+        ///     block in the city.
+        /// </summary>
+        internal List<ZoneCellsCommand> DescribeZoning(Entity edge, HashSet<Entity> sent)
+        {
+            var commands = new List<ZoneCellsCommand>();
             if (!EntityManager.Exists(edge) || !EntityManager.HasBuffer<SubBlock>(edge))
             {
-                return;
+                return commands;
             }
 
             DynamicBuffer<SubBlock> subBlocks = EntityManager.GetBuffer<SubBlock>(edge, true);
@@ -277,9 +290,11 @@ namespace CS2M.BaseGame.Systems
                 ZoneLookup.Write(command, indices, zones, _zoneSystem, _prefabSystem);
                 if (command.Cells.Length > 0)
                 {
-                    Command.SendToAll(command);
+                    commands.Add(command);
                 }
             }
+
+            return commands;
         }
     }
 
@@ -357,6 +372,7 @@ namespace CS2M.BaseGame.Systems
                         NetRefs.Remove(EntityManager, entity);
                     }
 
+                    NetRefs.UpdateAround(EntityManager, removed);
                     var buffer = new EntityCommandBuffer(Allocator.Temp);
                     int built = 0;
                     foreach (EdgeData data in command.CreatedEdges ?? new EdgeData[0])

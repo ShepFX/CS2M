@@ -36,7 +36,7 @@ namespace CS2M.Networking
         private readonly IReadOnlyList<byte[]> _slices;
         private readonly int _transfer;
         private readonly int _totalBytes;
-        private readonly Func<WorldTransferCommand, byte[]> _serialize;
+        private readonly Func<WorldTransferCommand, byte, byte[]> _seal;
         private int _next;
         private int _offset;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -47,14 +47,19 @@ namespace CS2M.Networking
         private int _sentBefore;
         private double _rate;
 
+        /// <param name="peer">The player.</param>
+        /// <param name="slices">The city.</param>
+        /// <param name="totalBytes">Its size.</param>
+        /// <param name="transfer">The number of this transfer.</param>
+        /// <param name="seal">Serializes a slice and encrypts it for this player and the given channel.</param>
         public WorldUpload(NetPeer peer, IReadOnlyList<byte[]> slices, int totalBytes, int transfer,
-            Func<WorldTransferCommand, byte[]> serialize)
+            Func<WorldTransferCommand, byte, byte[]> seal)
         {
             _peer = peer;
             _slices = slices;
             _totalBytes = totalBytes;
             _transfer = transfer;
-            _serialize = serialize;
+            _seal = seal;
         }
 
         public NetPeer Peer => _peer;
@@ -72,14 +77,14 @@ namespace CS2M.Networking
                 for (; room > 0 && _next < _slices.Count; room--)
                 {
                     byte[] slice = _slices[_next++];
-                    _peer.Send(_serialize(new WorldTransferCommand
+                    _peer.Send(_seal(new WorldTransferCommand
                     {
                         SenderId = NetworkInterface.HostPlayerId,
                         Transfer = _transfer,
                         TotalBytes = _totalBytes,
                         Offset = _offset,
                         WorldSlice = slice
-                    }), lane, DeliveryMethod.ReliableUnordered);
+                    }, lane), lane, DeliveryMethod.ReliableUnordered);
                     _offset += slice.Length;
                 }
             }

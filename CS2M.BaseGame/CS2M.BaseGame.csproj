@@ -30,6 +30,9 @@
         <Reference Include="Unity.Mathematics">
             <Private>false</Private>
         </Reference>
+        <Reference Include="Unity.InputSystem">
+            <Private>false</Private>
+        </Reference>
         <Reference Include="UnityEngine.CoreModule"/>
     </ItemGroup>
 </Project>

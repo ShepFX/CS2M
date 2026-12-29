@@ -159,28 +159,36 @@ namespace CS2M.BaseGame.Systems
                 return;
             }
 
-            int total = 0;
-            using (NativeArray<Entity> entities = _temps.ToEntityArray(Allocator.Temp))
-            {
-                foreach (Entity entity in entities)
-                {
-                    Temp temp = EntityManager.GetComponentData<Temp>(entity);
-                    // the host refuses what it doesn't have, so it mustn't pay for it either
-                    if (temp.m_Cost != 0 && (temp.m_Flags & TempFlags.Cancel) == 0 && !MissingOnHost(entity))
-                    {
-                        total += temp.m_Cost;
-                    }
-                }
-            }
-
+            int total = Cost(EntityManager, _temps);
             if (total != 0)
             {
                 Command.SendToServer(new ChargeCommand { Amount = total });
             }
         }
 
-        private bool MissingOnHost(Entity entity) =>
-            EntityManager.HasComponent<PrefabRef>(entity) &&
-            HostContent.IsMissing(EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab);
+        /// <summary>
+        ///     What the tool action being applied costs; negative when it gives money back.
+        /// </summary>
+        internal static int Cost(EntityManager em, EntityQuery temps)
+        {
+            int total = 0;
+            using (NativeArray<Entity> entities = temps.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity entity in entities)
+                {
+                    Temp temp = em.GetComponentData<Temp>(entity);
+                    // the host refuses what it doesn't have, so it mustn't pay for it either
+                    if (temp.m_Cost != 0 && (temp.m_Flags & TempFlags.Cancel) == 0 && !MissingOnHost(em, entity))
+                    {
+                        total += temp.m_Cost;
+                    }
+                }
+            }
+
+            return total;
+        }
+
+        private static bool MissingOnHost(EntityManager em, Entity entity) =>
+            em.HasComponent<PrefabRef>(entity) && HostContent.IsMissing(em.GetComponentData<PrefabRef>(entity).m_Prefab);
     }
 }

@@ -15,6 +15,12 @@ namespace CS2M.BaseGame
         private const string Unzoned = "";
 
         /// <summary>
+        ///     The zone's prefab name, empty for unzoned; null if it has none.
+        /// </summary>
+        public static string Name(ZoneType zone, ZoneSystem zoneSystem, PrefabSystem prefabSystem) =>
+            zone.m_Index == 0 ? Unzoned : PrefabLookup.Name(prefabSystem, zoneSystem.GetPrefab(zone));
+
+        /// <summary>
         ///     Puts the cells and their zones on the command. Cells whose zone has no prefab are left out.
         /// </summary>
         public static void Write(ZoneCellsCommand command, List<int> cells, List<ushort> zones, ZoneSystem zoneSystem,
@@ -28,9 +34,7 @@ namespace CS2M.BaseGame
             {
                 if (!positions.TryGetValue(zones[i], out int position))
                 {
-                    string name = zones[i] == 0
-                        ? Unzoned
-                        : PrefabLookup.Name(prefabSystem, zoneSystem.GetPrefab(new ZoneType { m_Index = zones[i] }));
+                    string name = Name(new ZoneType { m_Index = zones[i] }, zoneSystem, prefabSystem);
                     position = name == null ? -1 : names.Count;
                     positions[zones[i]] = position;
                     if (name != null)

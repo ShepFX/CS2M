@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace CS2M.Networking
@@ -93,28 +92,6 @@ namespace CS2M.Networking
             }
 
             return result;
-        }
-
-        /// <summary>
-        ///     Compares two passwords in constant time (for equal lengths), so timing doesn't leak how much matched.
-        /// </summary>
-        public static bool PasswordMatches(string expected, string given)
-        {
-            byte[] a = Encoding.UTF8.GetBytes(expected ?? "");
-            byte[] b = Encoding.UTF8.GetBytes(given ?? "");
-            using (SHA256 sha = SHA256.Create())
-            {
-                // Comparing hashes keeps the time independent of where the inputs differ and of their lengths
-                byte[] ha = sha.ComputeHash(a);
-                byte[] hb = sha.ComputeHash(b);
-                int diff = 0;
-                for (int i = 0; i < ha.Length; i++)
-                {
-                    diff |= ha[i] ^ hb[i];
-                }
-
-                return diff == 0;
-            }
         }
 
         private static bool IsHidden(char c)
